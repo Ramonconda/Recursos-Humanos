@@ -1,0 +1,127 @@
+# Plan resumido: Sistema de Gestión de Recursos Humanos
+
+**Asignatura:** Programación Declarativa
+**Tecnologías:** SWI-Prolog 9.x (lógica y reglas) + Python 3.10+ (consola) integrados con Janus (`janus-swi`)
+
+Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y turnos. Su núcleo es un motor de reglas en Prolog que planifica turnos respetando descansos entre turnos y límites semanales por cargo. Python solo se usa como interfaz de consola.
+
+---
+
+## 1. Requerimientos funcionales
+
+### RF-01 Gestión básica
+- RF-01.1 Alta, baja, modificación y consulta de **empleados** (id, nombre, cargo, departamento, salario/hora, fecha de ingreso).
+- RF-01.2 Gestión de **cargos** (nombre, horas máximas semanales, descanso mínimo entre turnos, nivel jerárquico).
+- RF-01.3 Gestión de **tareas** (id, descripción, habilidad requerida, horas estimadas, prioridad, estado).
+- RF-01.4 Registro de **puntuaciones de desempeño** por empleado y período.
+
+### RF-02 Planificación automática de turnos
+- RF-02.1 Definir turnos (mañana, tarde, noche) con hora de inicio y fin.
+- RF-02.2 Generar el plan semanal asignando empleados a turnos con cobertura mínima requerida.
+- RF-02.3 Respetar **descanso mínimo** entre turnos consecutivos (p. ej. 11 h).
+- RF-02.4 Respetar **límite semanal de horas por cargo**.
+- RF-02.5 Respetar **ausencias** y **disponibilidad** del empleado; considerar **preferencias** como criterio de desempate.
+- RF-02.6 **Replanificar** cuando un empleado se ausenta de forma imprevista, minimizando cambios.
+- RF-02.7 Explicar por qué un empleado no puede ser asignado a un turno (trazabilidad de la regla violada).
+
+### RF-03 Gestión de personal avanzada
+- RF-03.1 **Habilidades y certificaciones** con fecha de vencimiento; alerta si vence en ≤ 30 días o ya venció.
+- RF-03.2 Un turno/tarea puede exigir certificación vigente; el planificador no asigna con certificación vencida.
+- RF-03.3 **Ausencias**: vacaciones, incapacidades y permisos, con rango de fechas.
+- RF-03.4 **Jerarquía organizacional**: departamentos, jefe directo, y reglas de aprobación (quién puede aprobar vacaciones, permisos, horas extra) mediante recursión sobre el árbol.
+- RF-03.5 **Disponibilidad y preferencias** declaradas por empleado (días/turnos).
+
+### RF-04 Evaluación de desempeño con inferencia
+- RF-04.1 Clasificación por reglas: *alto desempeño*, *desempeño estable*, *en riesgo*, *candidato a ascenso*.
+- RF-04.2 Recomendaciones automáticas: capacitación, ascenso, plan de mejora, bonificación.
+- RF-04.3 **Tendencias**: detectar si el desempeño sube, baja o se mantiene en los últimos N períodos.
+- RF-04.4 **Asignación inteligente de tareas**: sugerir el mejor empleado según habilidad, carga actual y desempeño (ranking con puntaje).
+
+### RF-05 Análisis y métricas
+- RF-05.1 **Equidad de carga**: desviación estándar de horas entre empleados.
+- RF-05.2 **Costo de nómina** estimado por semana y mes (horas normales, extras, recargo nocturno).
+- RF-05.3 Indicadores: **ausentismo**, **cobertura cumplida**, **violaciones evitadas**.
+
+### RF-06 Interfaz y persistencia
+- RF-06.1 Menú de consola en Python que invoque consultas Prolog a través de Janus (`janus.query`, `janus.query_once`).
+- RF-06.2 Guardado y carga del estado (hechos) entre ejecuciones.
+- RF-06.3 Datos de ejemplo (*seed*) para demostración.
+
+### Requerimientos no funcionales
+- Código Prolog modular y comentado (documentación estilo PlDoc).
+- Pruebas unitarias con `plunit`.
+- Reproducible: instrucciones claras de instalación y ejecución en el README.
+
+---
+
+## 2. Fases
+
+### Fase 0: Preparación y commit inicial
+1. Instalar SWI-Prolog (≥ 9.x) y Python 3.10+; crear un entorno virtual e instalar Janus (`pip install janus-swi`). Verificar con `python -c "import janus_swi as j; print(j.query_once('X is 1+1'))"`.
+2. Clonar el repositorio y crear la estructura de carpetas.
+3. Añadir `README.md`, `PLAN.md` y `.gitignore`.
+4. Hacer el **commit inicial** y subirlo (ver sección 6).
+
+### Fase 1: Base de conocimiento y CRUD
+1. Definir hechos de empleados, cargos, departamentos y tareas.
+2. Declarar predicados dinámicos (`:- dynamic`).
+3. Implementar `agregar_empleado/…`, `eliminar_empleado/1`, `modificar_…`, consultas.
+4. Implementar persistencia (guardar/cargar).
+5. Pruebas con `plunit`.
+
+### Fase 2: Jerarquía organizacional
+1. Modelar `jefe_de/2` y departamentos.
+2. Regla recursiva `superior(X, Y)` (cierre transitivo).
+3. `puede_aprobar(Aprobador, Solicitante, Tipo)` con reglas por tipo de solicitud y nivel.
+4. Evitar ciclos (lista de visitados).
+
+### Fase 3: Certificaciones y ausencias
+1. Hechos de certificaciones con fecha de vencimiento.
+2. Reglas: `certificacion_vigente/3`, `por_vencer/3` (≤ 30 días), `vencida/2`.
+3. Hechos y reglas de ausencias: `ausente(Emp, Fecha)` (rangos de fechas).
+4. Alertas consolidadas (`findall`/`setof`).
+
+### Fase 4: Motor de reglas de restricciones
+1. `descanso_suficiente(Emp, FechaTurnoNuevo)`.
+2. `dentro_limite_semanal(Emp, Semana, HorasNuevas)`.
+3. `disponible(Emp, Fecha, Turno)` (disponibilidad + ausencias + certificaciones).
+4. `puede_asignarse(Emp, Fecha, Turno)` que combina todo.
+5. `motivo_rechazo(Emp, Fecha, Turno, Motivo)` para explicar violaciones.
+
+### Fase 5: Planificador de turnos
+1. Primera versión por **backtracking**: recorrer turnos y asignar empleados válidos hasta cubrir `cobertura_requerida`.
+2. Versión mejorada con **`clpfd`** (variables de decisión, `sum/3`, `all_distinct`, etiquetado con heurísticas).
+3. Criterios de optimización: preferencias, equidad de carga.
+4. **Replanificación**: al registrar una ausencia, retirar las asignaciones afectadas y reasignar solo los huecos.
+5. Contador de violaciones evitadas.
+
+### Fase 6: Evaluación de desempeño
+1. Reglas de clasificación (umbrales configurables como hechos).
+2. Detección de tendencias en los últimos N períodos (recursión sobre listas).
+3. Recomendaciones: capacitación, ascenso, plan de mejora, bonificación.
+4. Pruebas con casos límite.
+
+### Fase 7: Asignación inteligente de tareas
+1. Puntaje = f(habilidad, carga actual, desempeño) con pesos configurables.
+2. `mejor_empleado(Tarea, Emp, Puntaje)` y ranking con `sort/4`.
+3. Excluir empleados ausentes o sin certificación requerida.
+
+### Fase 8: Métricas y nómina
+1. Horas por empleado/semana con `aggregate_all(sum, …)`.
+2. Equidad de carga: media y desviación estándar.
+3. Nómina: horas normales, extras (> jornada), recargo nocturno.
+4. Ausentismo, cobertura cumplida y violaciones evitadas.
+
+### Fase 9: Interfaz de consola en Python
+1. Implementar `puente.py` sobre `janus_swi` (`consult` al arrancar, funciones auxiliares para `query`/`query_once` y captura de `PrologError`).
+2. Crear `prolog/api.pl` con los predicados fachada que usa la consola.
+3. Menú principal con submenús por módulo.
+4. Mostrar planes de turnos en formato tabla.
+5. Manejo de errores y validación de entrada.
+
+### Fase 10: Pruebas, documentación y entrega
+1. Cobertura de pruebas `plunit` por módulo.
+2. Datos de ejemplo y casos de demostración.
+3. Completar README (instalación, uso, ejemplos de consultas).
+4. Documento de diseño con justificación del uso de cada técnica declarativa.
+5. Revisión final y *tag* de entrega (`v1.0`).
