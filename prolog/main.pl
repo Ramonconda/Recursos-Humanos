@@ -7,3 +7,5 @@
 
 :- ensure_loaded('datos/empleados').
 :- ensure_loaded('datos/tareas').
+:- ensure_loaded('reglas/gestion').
+:- ensure_loaded('persistencia').

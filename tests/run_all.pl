@@ -1,0 +1,9 @@
+:- encoding(utf8).
+%% run_all.pl
+%% Ejecuta todas las pruebas del proyecto.
+%%
+%% Ejecutar:  swipl -g run_tests -t halt tests/run_all.pl
+
+:- ensure_loaded(test_datos).
+:- ensure_loaded(test_gestion).
+:- ensure_loaded(test_persistencia).

@@ -57,17 +57,17 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 ## 2. Fases
 
 ### Fase 0: Preparación y commit inicial
-1. Instalar SWI-Prolog (≥ 9.x) y Python 3.10+; crear un entorno virtual e instalar Janus (`pip install janus-swi`). Verificar con `python -c "import janus_swi as j; print(j.query_once('X is 1+1'))"`.
-2. Clonar el repositorio y crear la estructura de carpetas.
-3. Añadir `README.md`, `PLAN.md` y `.gitignore`.
-4. Hacer el **commit inicial** y subirlo (ver sección 6).
+- [x] 1. Instalar SWI-Prolog (≥ 9.x) y Python 3.10+; crear un entorno virtual e instalar Janus (`pip install janus-swi`). Verificar con `python -c "import janus_swi as j; print(j.query_once('X is 1+1'))"`.
+- [x] 2. Clonar el repositorio y crear la estructura de carpetas.
+- [x] 3. Añadir `README.md`, `PLAN.md` y `.gitignore`.
+- [x] 4. Hacer el **commit inicial** y subirlo.
 
 ### Fase 1: Base de conocimiento y CRUD
-1. Definir hechos de empleados, cargos, departamentos y tareas.
-2. Declarar predicados dinámicos (`:- dynamic`).
-3. Implementar `agregar_empleado/…`, `eliminar_empleado/1`, `modificar_…`, consultas.
-4. Implementar persistencia (guardar/cargar).
-5. Pruebas con `plunit`.
+- [x] 1. Definir hechos de empleados, cargos, departamentos y tareas.
+- [x] 2. Declarar predicados dinámicos (`:- dynamic`).
+- [x] 3. Implementar `agregar_empleado/…`, `eliminar_empleado/1`, `modificar_…`, consultas.
+- [ ] 4. Implementar persistencia (guardar/cargar).
+- [ ] 5. Pruebas con `plunit`.
 
 ### Fase 2: Jerarquía organizacional
 1. Modelar `jefe_de/2` y departamentos.

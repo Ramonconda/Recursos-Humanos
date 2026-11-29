@@ -1,0 +1,205 @@
+:- encoding(utf8).
+%% persistencia.pl
+%% Guardado y carga del estado del sistema (Fase 1.4 del plan).
+%%
+%% El estado son los hechos dinámicos: cargo/4, depto/2, empleado/6 y tarea/6.
+%% Se guarda como texto Prolog legible (un hecho por línea) en data/estado.pl.
+%%
+%% Flujo previsto:
+%%   - Al arrancar:  iniciar_base/0   (carga data/estado.pl si existe; si no,
+%%                                      se quedan los datos de ejemplo de prolog/datos/)
+%%   - Al terminar:  guardar_base/0
+%%
+%% Garantías:
+%%   - Guardado atómico: se escribe a un archivo temporal y luego se renombra,
+%%     así un fallo a mitad de escritura no corrompe el estado anterior.
+%%   - Carga segura: el archivo se lee como DATOS (no se ejecuta nada) y se valida
+%%     por completo antes de tocar la base. Si algo falla se lanza
+%%     rrhh_error(Motivo) y la base queda exactamente como estaba.
+%%
+%% Motivos de error propios de este módulo:
+%%   archivo_inexistente(Ruta), archivo_ilegible(Ruta, Causa),
+%%   estado_corrupto(Termino), clave_duplicada(Clave),
+%%   referencia_rota(Registro, Referencia)
+%%   (más los de validación de gestion.pl, p. ej. salario_invalido(S)).
+%%
+%% Depende de gestion.pl (validaciones y error_rrhh/1): cargar después de él.
+
+:- dynamic ruta_personalizada/1, ruta_estado_defecto/1.
+
+% Ruta por defecto: <raíz del proyecto>/data/estado.pl, calculada a partir de la
+% ubicación de este archivo (no depende del directorio desde el que se ejecute).
+:- retractall(ruta_estado_defecto(_)),
+   prolog_load_context(directory, Dir),
+   directory_file_path(Dir, '../data/estado.pl', Relativa),
+   absolute_file_name(Relativa, Absoluta),
+   assertz(ruta_estado_defecto(Absoluta)).
+
+%% Predicados que forman el estado (Nombre/Aridad).
+predicado_persistente(cargo/4).
+predicado_persistente(depto/2).
+predicado_persistente(empleado/6).
+predicado_persistente(tarea/6).
+
+% ===============================================================
+% Ruta del archivo de estado
+% ===============================================================
+
+ruta_estado(Ruta) :-
+    (   ruta_personalizada(R) -> Ruta = R
+    ;   ruta_estado_defecto(Ruta)
+    ).
+
+establecer_ruta_estado(Ruta) :-
+    retractall(ruta_personalizada(_)),
+    assertz(ruta_personalizada(Ruta)).
+
+restablecer_ruta_estado :-
+    retractall(ruta_personalizada(_)).
+
+% ===============================================================
+% Guardar
+% ===============================================================
+
+guardar_base :-
+    ruta_estado(Ruta),
+    guardar_base(Ruta).
+
+%% guardar_base(+Archivo): crea los directorios que falten y escribe de forma atómica.
+guardar_base(Archivo) :-
+    file_directory_name(Archivo, Directorio),
+    make_directory_path(Directorio),
+    atom_concat(Archivo, '.tmp', Temporal),
+    catch(
+        setup_call_cleanup(
+            open(Temporal, write, Salida, [encoding(utf8)]),
+            escribir_base(Salida),
+            close(Salida)),
+        Error,
+        ( catch(delete_file(Temporal), _, true), throw(Error) )),
+    rename_file(Temporal, Archivo).
+
+escribir_base(Salida) :-
+    format(Salida, "%% Estado del sistema de RRHH.~n", []),
+    format(Salida, "%% Generado automaticamente por guardar_base/0; no editar a mano.~n", []),
+    forall(predicado_persistente(Nombre/Aridad),
+           (   functor(Hecho, Nombre, Aridad),
+               forall(Hecho, portray_clause(Salida, Hecho))
+           )).
+
+% ===============================================================
+% Cargar
+% ===============================================================
+
+%% iniciar_base: carga el estado guardado si existe; si no, no hace nada.
+iniciar_base :-
+    ruta_estado(Ruta),
+    (   exists_file(Ruta)
+    ->  cargar_base(Ruta)
+    ;   true
+    ).
+
+cargar_base :-
+    ruta_estado(Ruta),
+    cargar_base(Ruta).
+
+%% cargar_base(+Archivo): reemplaza TODA la base por el contenido del archivo.
+%% Primero lee y valida; solo si todo es correcto modifica la base.
+cargar_base(Archivo) :-
+    (   exists_file(Archivo)
+    ->  true
+    ;   error_rrhh(archivo_inexistente(Archivo))
+    ),
+    leer_terminos(Archivo, Terminos),
+    clasificar(Terminos, Cargos, Deptos, Empleados, Tareas),
+    maplist(claves_unicas, [Cargos, Deptos, Empleados, Tareas]),
+    validar_referencias(Cargos, Deptos, Empleados),
+    reemplazar_base(Cargos, Deptos, Empleados, Tareas).
+
+leer_terminos(Archivo, Terminos) :-
+    catch(
+        setup_call_cleanup(
+            open(Archivo, read, Entrada, [encoding(utf8)]),
+            leer_todos(Entrada, Terminos),
+            close(Entrada)),
+        error(syntax_error(Causa), _),
+        error_rrhh(archivo_ilegible(Archivo, Causa))).
+
+leer_todos(Entrada, Terminos) :-
+    read_term(Entrada, T, []),
+    (   T == end_of_file
+    ->  Terminos = []
+    ;   Terminos = [T|Resto],
+        leer_todos(Entrada, Resto)
+    ).
+
+%% clasificar(+Terminos, -Cargos, -Deptos, -Empleados, -Tareas)
+%% Cada término debe ser un hecho completo (sin variables) de un predicado persistente
+%% y pasar la validación de sus campos.
+clasificar([], [], [], [], []).
+clasificar([T|Resto], Cs, Ds, Es, Ts) :-
+    clasificar(Resto, Cs0, Ds0, Es0, Ts0),
+    (   \+ ground(T)
+    ->  error_rrhh(estado_corrupto(T))
+    ;   T = cargo(_, _, _, _)
+    ->  validar_registro(T), Cs = [T|Cs0], Ds = Ds0, Es = Es0, Ts = Ts0
+    ;   T = depto(_, _)
+    ->  validar_registro(T), Cs = Cs0, Ds = [T|Ds0], Es = Es0, Ts = Ts0
+    ;   T = empleado(_, _, _, _, _, _)
+    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = [T|Es0], Ts = Ts0
+    ;   T = tarea(_, _, _, _, _, _)
+    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = Es0, Ts = [T|Ts0]
+    ;   error_rrhh(estado_corrupto(T))
+    ).
+
+%% validar_registro(+Hecho): validación de campos, sin consultar la base actual.
+validar_registro(cargo(Nombre, MaxH, Descanso, Nivel)) :-
+    asegurar(texto_valido(Nombre), nombre_invalido(Nombre)),
+    validar_cargo(MaxH, Descanso, Nivel).
+validar_registro(depto(Nombre, Jefe)) :-
+    asegurar(texto_valido(Nombre), nombre_invalido(Nombre)),
+    asegurar(texto_valido(Jefe),   id_invalido(Jefe)).
+validar_registro(empleado(Id, Nombre, _, _, Salario, Fecha)) :-
+    asegurar(texto_valido(Id),         id_invalido(Id)),
+    asegurar(texto_valido(Nombre),     nombre_invalido(Nombre)),
+    asegurar(numero_positivo(Salario), salario_invalido(Salario)),
+    asegurar(fecha_valida(Fecha),      fecha_invalida(Fecha)).
+validar_registro(tarea(Id, Desc, Habilidad, Horas, Prioridad, Estado)) :-
+    asegurar(texto_valido(Id), id_invalido(Id)),
+    validar_tarea(Desc, Habilidad, Horas, Prioridad, Estado).
+
+%% claves_unicas(+Registros): la clave (primer argumento) no puede repetirse.
+claves_unicas(Registros) :-
+    maplist(arg(1), Registros, Claves),
+    (   select(Clave, Claves, Resto), memberchk(Clave, Resto)
+    ->  error_rrhh(clave_duplicada(Clave))
+    ;   true
+    ).
+
+%% validar_referencias(+Cargos, +Deptos, +Empleados): integridad referencial.
+validar_referencias(Cargos, Deptos, Empleados) :-
+    forall(member(empleado(Id, _, Cargo, Depto, _, _), Empleados),
+           (   (   member(cargo(Cargo, _, _, _), Cargos)
+               ->  true
+               ;   error_rrhh(referencia_rota(empleado(Id), cargo(Cargo)))
+               ),
+               (   member(depto(Depto, _), Deptos)
+               ->  true
+               ;   error_rrhh(referencia_rota(empleado(Id), depto(Depto)))
+               )
+           )),
+    forall(member(depto(Depto, Jefe), Deptos),
+           (   member(empleado(Jefe, _, _, Depto, _, _), Empleados)
+           ->  true
+           ;   error_rrhh(referencia_rota(depto(Depto), jefe(Jefe)))
+           )).
+
+reemplazar_base(Cargos, Deptos, Empleados, Tareas) :-
+    retractall(cargo(_, _, _, _)),
+    retractall(depto(_, _)),
+    retractall(empleado(_, _, _, _, _, _)),
+    retractall(tarea(_, _, _, _, _, _)),
+    maplist(assertz, Cargos),
+    maplist(assertz, Deptos),
+    maplist(assertz, Empleados),
+    maplist(assertz, Tareas).
