@@ -23,21 +23,43 @@ borrar_dir(Dir) :-
 
 ruta_en(Dir, Nombre, Ruta) :- directory_file_path(Dir, Nombre, Ruta).
 
-base_actual(base(Cs, Ds, Es, Ts)) :-
+base_actual(base(Cs, Ds, Es, Ts, Js)) :-
     findall(cargo(A, B, C, D),          cargo(A, B, C, D),          Cs),
     findall(depto(A, B),                depto(A, B),                Ds),
     findall(empleado(A, B, C, D, E, F), empleado(A, B, C, D, E, F), Es),
-    findall(tarea(A, B, C, D, E, F),    tarea(A, B, C, D, E, F),    Ts).
+    findall(tarea(A, B, C, D, E, F),    tarea(A, B, C, D, E, F),    Ts),
+    findall(jefe_de(A, B),              jefe_de(A, B),              Js).
 
 vaciar_base :-
     retractall(cargo(_, _, _, _)), retractall(depto(_, _)),
-    retractall(empleado(_, _, _, _, _, _)), retractall(tarea(_, _, _, _, _, _)).
+    retractall(empleado(_, _, _, _, _, _)), retractall(tarea(_, _, _, _, _, _)),
+    retractall(jefe_de(_, _)).
 
 escribir_texto(Ruta, Texto) :-
     setup_call_cleanup(open(Ruta, write, S, [encoding(utf8)]), write(S, Texto), close(S)).
 
 anexar_texto(Ruta, Texto) :-
     setup_call_cleanup(open(Ruta, append, S, [encoding(utf8)]), write(S, Texto), close(S)).
+
+%% guardar_sin_jefe(+Origen, +Destino): copia un estado eliminando jefe_de/2,
+%% simulando un archivo guardado en la Fase 1.
+guardar_sin_jefe(Origen, Destino) :-
+    leer_terminos(Origen, Terminos),
+    sin_jefes(Terminos, SinJefes),
+    escribir_terminos(Destino, SinJefes).
+
+sin_jefes([], []).
+sin_jefes([T|Ts], R) :-
+    (   T = jefe_de(_, _)
+    ->  R = R1
+    ;   R = [T|R1]
+    ),
+    sin_jefes(Ts, R1).
+
+escribir_terminos(Ruta, Terminos) :-
+    setup_call_cleanup(open(Ruta, write, S, [encoding(utf8)]),
+                       forall(member(T, Terminos), portray_clause(S, T)),
+                       close(S)).
 
 %% rechaza_sin_cambios(+Ruta, +Esperado): cargar_base/1 lanza un error que unifica con
 %% Esperado y la base queda idéntica a como estaba.
@@ -133,6 +155,38 @@ t_iniciar_con_archivo(Dir) :-
               empleado(e99, _, _, _, _, _) )),
     restablecer_ruta_estado.
 
+%% La jerarquía se conserva tras guardar y cargar.
+t_jerarquia_persiste(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R),
+              asignar_jefe(e07, e03),
+              guardar_base(R), vaciar_base, cargar_base(R),
+              jefe_de(e07, e03),
+              \+ jefe_de(e07, e02) )).
+
+%% Un archivo de la Fase 1 (sin jefe_de/2) carga sin error y deja la
+%% jerarquía vacía.
+t_fase1_sin_jefe(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), ruta_en(Dir, 'fase1.pl', R1),
+              guardar_base(R), guardar_sin_jefe(R, R1),
+              vaciar_base, cargar_base(R1),
+              \+ jefe_de(_, _),
+              empleado(e01, _, _, _, _, _) )).
+
+%% Un archivo con un ciclo se rechaza sin tocar la base.
+t_archivo_con_ciclo(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), ruta_en(Dir, 'ciclo.pl', R1),
+              guardar_base(R),
+              copy_file(R, R1),
+              anexar_texto(R1, "jefe_de(e01, e07).\n"),
+              rechaza_sin_cambios(R1, rrhh_error(ciclo_jerarquia(_))) )).
+
+%% Un archivo con el invariante de nivel roto se rechaza sin tocar la base.
+t_archivo_nivel_invalido(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), ruta_en(Dir, 'nivel.pl', R1),
+              guardar_base(R), guardar_sin_jefe(R, R1),
+              anexar_texto(R1, "jefe_de(e06, e05).\n"),
+              rechaza_sin_cambios(R1, rrhh_error(nivel_incompatible(_, _))) )).
+
 % ===============================================================
 :- begin_tests(persistencia).
 
@@ -153,6 +207,10 @@ test(archivo_inexistente, [throws(rrhh_error(archivo_inexistente(_)))]) :-
 
 test(iniciar_sin_archivo_no_cambia_nada)          :- con_dir_temporal(t_iniciar_sin_archivo).
 test(iniciar_con_archivo_carga)                   :- con_dir_temporal(t_iniciar_con_archivo).
+test(jerarquia_se_conserva)                       :- con_dir_temporal(t_jerarquia_persiste).
+test(archivo_fase1_sin_jefe_carga)                :- con_dir_temporal(t_fase1_sin_jefe).
+test(archivo_con_ciclo_se_rechaza)                :- con_dir_temporal(t_archivo_con_ciclo).
+test(archivo_con_nivel_invalido_se_rechaza)       :- con_dir_temporal(t_archivo_nivel_invalido).
 
 :- end_tests(persistencia).
 

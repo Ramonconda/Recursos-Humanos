@@ -50,4 +50,36 @@ test(tarea_prioridad_y_estado_validos) :-
 test(tarea_horas_positivas) :-
     forall(tarea(_, _, _, H, _, _), (number(H), H > 0)).
 
+% ---- Jerarquía (Fase 2) ---------------------------------------
+test(jefe_de_empleado_existe) :-
+    forall(jefe_de(E, J), (empleado(E, _, _, _, _, _), empleado(J, _, _, _, _, _))).
+
+test(jefe_directo_unico) :-
+    forall(empleado(Id, _, _, _, _, _),
+           ( findall(J, jefe_de(Id, J), Jefes),
+             length(Jefes, N),
+             N =< 1 )).
+
+test(raiz_sin_jefe) :-
+    \+ jefe_de(e01, _).
+
+test(sin_auto_jefe) :-
+    forall(jefe_de(E, J), E \== J).
+
+test(nivel_jefe_estrictamente_mayor) :-
+    forall(jefe_de(E, J),
+           ( nivel_empleado(E, Ne), nivel_empleado(J, Nj), Nj > Ne )).
+
+test(jerarquia_aciclica) :-
+    forall(empleado(Id, _, _, _, _, _), \+ superior(Id, Id)).
+
+test(todos_salvo_raiz_tienen_jefe) :-
+    forall(( empleado(Id, _, _, _, _, _), Id \== e01 ), jefe_de(Id, _)).
+
+test(reglas_aprobacion_validas) :-
+    forall(regla_aprobacion(T, A, N),
+           ( memberchk(T, [vacaciones, permiso, hora_extra]),
+             memberchk(A, [directo, cadena]),
+             integer(N), between(1, 4, N) )).
+
 :- end_tests(datos).

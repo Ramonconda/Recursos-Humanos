@@ -11,16 +11,19 @@ guardar_estado :-
     findall(depto(A, B),                  depto(A, B),                  Ds),
     findall(empleado(A, B, C, D, E, F),   empleado(A, B, C, D, E, F),   Es),
     findall(tarea(A, B, C, D, E, F),      tarea(A, B, C, D, E, F),      Ts),
-    nb_setval(snapshot_rrhh, snap(Cs, Ds, Es, Ts)).
+    findall(jefe_de(A, B),                jefe_de(A, B),                Js),
+    nb_setval(snapshot_rrhh, snap(Cs, Ds, Es, Ts, Js)).
 
 restaurar_estado :-
-    nb_getval(snapshot_rrhh, snap(Cs, Ds, Es, Ts)),
+    nb_getval(snapshot_rrhh, snap(Cs, Ds, Es, Ts, Js)),
     retractall(cargo(_, _, _, _)),
     retractall(depto(_, _)),
     retractall(empleado(_, _, _, _, _, _)),
     retractall(tarea(_, _, _, _, _, _)),
+    retractall(jefe_de(_, _)),
     maplist(assertz, Cs), maplist(assertz, Ds),
-    maplist(assertz, Es), maplist(assertz, Ts).
+    maplist(assertz, Es), maplist(assertz, Ts),
+    maplist(assertz, Js).
 
 sandbox(Goal) :-
     setup_call_cleanup(guardar_estado, once(Goal), restaurar_estado).

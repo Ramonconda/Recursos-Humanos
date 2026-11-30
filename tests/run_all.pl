@@ -6,4 +6,5 @@
 
 :- ensure_loaded(test_datos).
 :- ensure_loaded(test_gestion).
+:- ensure_loaded(test_jerarquia).
 :- ensure_loaded(test_persistencia).
