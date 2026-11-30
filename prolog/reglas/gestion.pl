@@ -63,14 +63,21 @@ agregar_empleado(Id, Nombre, Cargo, Depto, Salario, Fecha) :-
     validar_empleado(Nombre, Cargo, Depto, Salario, Fecha),
     assertz(empleado(Id, Nombre, Cargo, Depto, Salario, Fecha)).
 
-%% eliminar_empleado(+Id): no permite borrar a un jefe de departamento.
+%% eliminar_empleado(+Id)
+%% No permite borrar a un jefe de departamento ni a alguien con subordinados.
+%% Si se permite, elimina también su fila jefe_de/2.
 eliminar_empleado(Id) :-
     asegurar(existe_empleado(Id), empleado_inexistente(Id)),
     (   depto(Depto, Id)
     ->  error_rrhh(jefe_de_departamento(Id, Depto))
     ;   true
     ),
-    retract(empleado(Id, _, _, _, _, _)).
+    (   tiene_subordinados(Id, N)
+    ->  error_rrhh(tiene_subordinados(Id, N))
+    ;   true
+    ),
+    retract(empleado(Id, _, _, _, _, _)),
+    retractall(jefe_de(Id, _)).
 
 %% modificar_empleado(+Id, +Campo, +Valor)
 %% Campo: nombre | cargo | depto | salario | ingreso
@@ -84,6 +91,13 @@ modificar_empleado(Id, Campo, Valor) :-
     validar_empleado(N1, C1, D1, S1, F1),
     (   D1 \== D, depto(D, Id)
     ->  error_rrhh(jefe_de_departamento(Id, D))
+    ;   true
+    ),
+    (   C1 \== C
+    ->  asegurar(nivel_compatible_con_jefe(Id, C1),
+                 nivel_incompatible(Id, C1)),
+        asegurar(nivel_compatible_con_subordinados(Id, C1),
+                 nivel_incompatible(Id, C1))
     ;   true
     ),
     retract(empleado(Id, _, _, _, _, _)),
@@ -150,6 +164,11 @@ modificar_cargo(Nombre, Campo, Valor) :-
     ;   error_rrhh(campo_desconocido(Campo))
     ),
     validar_cargo(H1, D1, L1),
+    (   L1 \== L
+    ->  asegurar(nivel_cargo_compatible(Nombre, L1),
+                 nivel_incompatible(Nombre, L1))
+    ;   true
+    ),
     retract(cargo(Nombre, _, _, _)),
     assertz(cargo(Nombre, H1, D1, L1)).
 
