@@ -2,8 +2,9 @@
 %% persistencia.pl
 %% Guardado y carga del estado del sistema (Fase 1.4 del plan).
 %%
-%% El estado son los hechos dinámicos: cargo/4, depto/2, empleado/6 y tarea/6.
-%% Se guarda como texto Prolog legible (un hecho por línea) en data/estado.pl.
+%% El estado son los hechos dinámicos: cargo/4, depto/2, empleado/6, tarea/6 y
+%% jefe_de/2. Se guarda como texto Prolog legible (un hecho por línea) en
+%% data/estado.pl.
 %%
 %% Flujo previsto:
 %%   - Al arrancar:  iniciar_base/0   (carga data/estado.pl si existe; si no,
@@ -20,8 +21,13 @@
 %% Motivos de error propios de este módulo:
 %%   archivo_inexistente(Ruta), archivo_ilegible(Ruta, Causa),
 %%   estado_corrupto(Termino), clave_duplicada(Clave),
-%%   referencia_rota(Registro, Referencia)
+%%   referencia_rota(Registro, Referencia), ciclo_jerarquia(Empleado),
+%%   nivel_incompatible(jefe_de(Empleado), jefe(Jefe))
 %%   (más los de validación de gestion.pl, p. ej. salario_invalido(S)).
+%%
+%% Compatibilidad: un archivo de la Fase 1 sin hechos jefe_de/2 carga sin error
+%% y deja la jerarquía vacía (solo se rellena con asignar_jefe/2 o con un
+%% estado guardado en la Fase 2).
 %%
 %% Depende de gestion.pl (validaciones y error_rrhh/1): cargar después de él.
 
@@ -40,6 +46,7 @@ predicado_persistente(cargo/4).
 predicado_persistente(depto/2).
 predicado_persistente(empleado/6).
 predicado_persistente(tarea/6).
+predicado_persistente(jefe_de/2).
 
 % ===============================================================
 % Ruta del archivo de estado
@@ -111,10 +118,10 @@ cargar_base(Archivo) :-
     ;   error_rrhh(archivo_inexistente(Archivo))
     ),
     leer_terminos(Archivo, Terminos),
-    clasificar(Terminos, Cargos, Deptos, Empleados, Tareas),
-    maplist(claves_unicas, [Cargos, Deptos, Empleados, Tareas]),
-    validar_referencias(Cargos, Deptos, Empleados),
-    reemplazar_base(Cargos, Deptos, Empleados, Tareas).
+    clasificar(Terminos, Cargos, Deptos, Empleados, Tareas, Jerarquia),
+    maplist(claves_unicas, [Cargos, Deptos, Empleados, Tareas, Jerarquia]),
+    validar_referencias(Cargos, Deptos, Empleados, Jerarquia),
+    reemplazar_base(Cargos, Deptos, Empleados, Tareas, Jerarquia).
 
 leer_terminos(Archivo, Terminos) :-
     catch(
@@ -133,22 +140,24 @@ leer_todos(Entrada, Terminos) :-
         leer_todos(Entrada, Resto)
     ).
 
-%% clasificar(+Terminos, -Cargos, -Deptos, -Empleados, -Tareas)
+%% clasificar(+Terminos, -Cargos, -Deptos, -Empleados, -Tareas, -Jerarquia)
 %% Cada término debe ser un hecho completo (sin variables) de un predicado persistente
 %% y pasar la validación de sus campos.
-clasificar([], [], [], [], []).
-clasificar([T|Resto], Cs, Ds, Es, Ts) :-
-    clasificar(Resto, Cs0, Ds0, Es0, Ts0),
+clasificar([], [], [], [], [], []).
+clasificar([T|Resto], Cs, Ds, Es, Ts, Js) :-
+    clasificar(Resto, Cs0, Ds0, Es0, Ts0, Js0),
     (   \+ ground(T)
     ->  error_rrhh(estado_corrupto(T))
     ;   T = cargo(_, _, _, _)
-    ->  validar_registro(T), Cs = [T|Cs0], Ds = Ds0, Es = Es0, Ts = Ts0
+    ->  validar_registro(T), Cs = [T|Cs0], Ds = Ds0, Es = Es0, Ts = Ts0, Js = Js0
     ;   T = depto(_, _)
-    ->  validar_registro(T), Cs = Cs0, Ds = [T|Ds0], Es = Es0, Ts = Ts0
+    ->  validar_registro(T), Cs = Cs0, Ds = [T|Ds0], Es = Es0, Ts = Ts0, Js = Js0
     ;   T = empleado(_, _, _, _, _, _)
-    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = [T|Es0], Ts = Ts0
+    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = [T|Es0], Ts = Ts0, Js = Js0
     ;   T = tarea(_, _, _, _, _, _)
-    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = Es0, Ts = [T|Ts0]
+    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = Es0, Ts = [T|Ts0], Js = Js0
+    ;   T = jefe_de(_, _)
+    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = Es0, Ts = Ts0, Js = [T|Js0]
     ;   error_rrhh(estado_corrupto(T))
     ).
 
@@ -167,6 +176,9 @@ validar_registro(empleado(Id, Nombre, _, _, Salario, Fecha)) :-
 validar_registro(tarea(Id, Desc, Habilidad, Horas, Prioridad, Estado)) :-
     asegurar(texto_valido(Id), id_invalido(Id)),
     validar_tarea(Desc, Habilidad, Horas, Prioridad, Estado).
+validar_registro(jefe_de(Empleado, Jefe)) :-
+    asegurar(texto_valido(Empleado), id_invalido(Empleado)),
+    asegurar(texto_valido(Jefe),     id_invalido(Jefe)).
 
 %% claves_unicas(+Registros): la clave (primer argumento) no puede repetirse.
 claves_unicas(Registros) :-
@@ -176,8 +188,11 @@ claves_unicas(Registros) :-
     ;   true
     ).
 
-%% validar_referencias(+Cargos, +Deptos, +Empleados): integridad referencial.
-validar_referencias(Cargos, Deptos, Empleados) :-
+%% validar_referencias(+Cargos, +Deptos, +Empleados, +Jerarquia)
+%% Integridad referencial y, para jefe_de/2, también nivel e inexistencia de
+%% ciclos. Los ciclos se comprueban antes que el nivel para dar un diagnóstico
+%% más específico (un ciclo siempre acaba violando el nivel).
+validar_referencias(Cargos, Deptos, Empleados, Jerarquia) :-
     forall(member(empleado(Id, _, Cargo, Depto, _, _), Empleados),
            (   (   member(cargo(Cargo, _, _, _), Cargos)
                ->  true
@@ -192,14 +207,58 @@ validar_referencias(Cargos, Deptos, Empleados) :-
            (   member(empleado(Jefe, _, _, Depto, _, _), Empleados)
            ->  true
            ;   error_rrhh(referencia_rota(depto(Depto), jefe(Jefe)))
+           )),
+    forall(member(jefe_de(Empleado, Jefe), Jerarquia),
+           (   member(empleado(Empleado, _, _, _, _, _), Empleados)
+           ->  true
+           ;   error_rrhh(referencia_rota(jefe_de(Empleado), empleado(Empleado)))
+           )),
+    forall(member(jefe_de(Empleado, Jefe), Jerarquia),
+           (   member(empleado(Jefe, _, _, _, _, _), Empleados)
+           ->  true
+           ;   error_rrhh(referencia_rota(jefe_de(Empleado), empleado(Jefe)))
+           )),
+    forall(member(jefe_de(Empleado, _), Jerarquia),
+           (   ciclo_en_jerarquia(Empleado, Jerarquia)
+           ->  error_rrhh(ciclo_jerarquia(Empleado))
+           ;   true
+           )),
+    forall(member(jefe_de(Empleado, Jefe), Jerarquia),
+           (   nivel_jefe_valido_en_listas(Empleado, Jefe, Empleados, Cargos)
+           ->  true
+           ;   error_rrhh(nivel_incompatible(jefe_de(Empleado), jefe(Jefe)))
            )).
 
-reemplazar_base(Cargos, Deptos, Empleados, Tareas) :-
+%% ciclo_en_jerarquia(+Empleado, +Jerarquia): ¿se vuelve a Empleado siguiendo
+%% la cadena de jefes? Recorre solo la lista candidata (no la base actual).
+ciclo_en_jerarquia(Empleado, Jerarquia) :-
+    jefe_en_lista(Empleado, Jerarquia, Jefe),
+    alcanza_en_lista(Jefe, Empleado, Jerarquia, [Empleado]).
+
+alcanza_en_lista(Objetivo, Objetivo, _, _).
+alcanza_en_lista(Actual, Objetivo, Jerarquia, Visitados) :-
+    \+ memberchk(Actual, Visitados),
+    jefe_en_lista(Actual, Jerarquia, Siguiente),
+    alcanza_en_lista(Siguiente, Objetivo, Jerarquia, [Actual|Visitados]).
+
+jefe_en_lista(Empleado, Jerarquia, Jefe) :-
+    member(jefe_de(Empleado, Jefe), Jerarquia).
+
+nivel_jefe_valido_en_listas(Empleado, Jefe, Empleados, Cargos) :-
+    member(empleado(Empleado, _, CargoEmpleado, _, _, _), Empleados),
+    member(empleado(Jefe, _, CargoJefe, _, _, _), Empleados),
+    member(cargo(CargoEmpleado, _, _, NivelEmpleado), Cargos),
+    member(cargo(CargoJefe, _, _, NivelJefe), Cargos),
+    NivelJefe > NivelEmpleado.
+
+reemplazar_base(Cargos, Deptos, Empleados, Tareas, Jerarquia) :-
     retractall(cargo(_, _, _, _)),
     retractall(depto(_, _)),
     retractall(empleado(_, _, _, _, _, _)),
     retractall(tarea(_, _, _, _, _, _)),
+    retractall(jefe_de(_, _)),
     maplist(assertz, Cargos),
     maplist(assertz, Deptos),
     maplist(assertz, Empleados),
-    maplist(assertz, Tareas).
+    maplist(assertz, Tareas),
+    maplist(assertz, Jerarquia).
