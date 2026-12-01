@@ -66,20 +66,20 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 - [x] 1. Definir hechos de empleados, cargos, departamentos y tareas.
 - [x] 2. Declarar predicados dinámicos (`:- dynamic`).
 - [x] 3. Implementar `agregar_empleado/…`, `eliminar_empleado/1`, `modificar_…`, consultas.
-- [ ] 4. Implementar persistencia (guardar/cargar).
-- [ ] 5. Pruebas con `plunit`.
+- [x] 4. Implementar persistencia (guardar/cargar).
+- [x] 5. Pruebas con `plunit`.
 
 ### Fase 2: Jerarquía organizacional
-1. Modelar `jefe_de/2` y departamentos.
-2. Regla recursiva `superior(X, Y)` (cierre transitivo).
-3. `puede_aprobar(Aprobador, Solicitante, Tipo)` con reglas por tipo de solicitud y nivel.
-4. Evitar ciclos (lista de visitados).
+- [x] 1. Modelar `jefe_de/2` y departamentos.
+- [x] 2. Regla recursiva `superior(X, Y)` (cierre transitivo).
+- [x] 3. `puede_aprobar(Aprobador, Solicitante, Tipo)` con reglas por tipo de solicitud y nivel.
+- [x] 4. Evitar ciclos (lista de visitados).
 
 ### Fase 3: Certificaciones y ausencias
-1. Hechos de certificaciones con fecha de vencimiento.
-2. Reglas: `certificacion_vigente/3`, `por_vencer/3` (≤ 30 días), `vencida/2`.
-3. Hechos y reglas de ausencias: `ausente(Emp, Fecha)` (rangos de fechas).
-4. Alertas consolidadas (`findall`/`setof`).
+- [x] 1. Hechos de certificaciones con fecha de vencimiento y umbral configurable.
+- [x] 2. Reglas: `certificacion_vigente/3`, `por_vencer/3` (≤ 30 días), `vencida/3`.
+- [x] 3. Hechos y reglas de ausencias: `ausente/2` (rangos inclusivos de fechas).
+- [x] 4. Alertas consolidadas (`alertas_certificaciones/2` y `alertas_consolidadas/2`).
 
 ### Fase 4: Motor de reglas de restricciones
 1. `descanso_suficiente(Emp, FechaTurnoNuevo)`.
