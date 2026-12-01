@@ -5,6 +5,10 @@
 %% sandbox(+Meta): ejecuta Meta una sola vez sobre una copia de la base de
 %% conocimiento y la restaura al terminar (con éxito, fallo o excepción), de modo
 %% que las pruebas no se contaminan entre sí.
+%%
+%% La foto incluye todos los hechos dinamicos que las pruebas pueden modificar:
+%% cargos, departamentos, empleados, tareas, jerarquia, certificaciones,
+%% ausencias y el umbral de alerta de certificaciones.
 
 guardar_estado :-
     findall(cargo(A, B, C, D),            cargo(A, B, C, D),            Cs),
@@ -12,18 +16,25 @@ guardar_estado :-
     findall(empleado(A, B, C, D, E, F),   empleado(A, B, C, D, E, F),   Es),
     findall(tarea(A, B, C, D, E, F),      tarea(A, B, C, D, E, F),      Ts),
     findall(jefe_de(A, B),                jefe_de(A, B),                Js),
-    nb_setval(snapshot_rrhh, snap(Cs, Ds, Es, Ts, Js)).
+    findall(certificacion(A, B, C),       certificacion(A, B, C),       Certs),
+    findall(ausencia(A, B, C, D),         ausencia(A, B, C, D),         Auses),
+    findall(umbral_alerta_certificacion(A), umbral_alerta_certificacion(A), Us),
+    nb_setval(snapshot_rrhh, snap(Cs, Ds, Es, Ts, Js, Certs, Auses, Us)).
 
 restaurar_estado :-
-    nb_getval(snapshot_rrhh, snap(Cs, Ds, Es, Ts, Js)),
+    nb_getval(snapshot_rrhh, snap(Cs, Ds, Es, Ts, Js, Certs, Auses, Us)),
     retractall(cargo(_, _, _, _)),
     retractall(depto(_, _)),
     retractall(empleado(_, _, _, _, _, _)),
     retractall(tarea(_, _, _, _, _, _)),
     retractall(jefe_de(_, _)),
+    retractall(certificacion(_, _, _)),
+    retractall(ausencia(_, _, _, _)),
+    retractall(umbral_alerta_certificacion(_)),
     maplist(assertz, Cs), maplist(assertz, Ds),
     maplist(assertz, Es), maplist(assertz, Ts),
-    maplist(assertz, Js).
+    maplist(assertz, Js), maplist(assertz, Certs),
+    maplist(assertz, Auses), maplist(assertz, Us).
 
 sandbox(Goal) :-
     setup_call_cleanup(guardar_estado, once(Goal), restaurar_estado).

@@ -23,17 +23,20 @@ borrar_dir(Dir) :-
 
 ruta_en(Dir, Nombre, Ruta) :- directory_file_path(Dir, Nombre, Ruta).
 
-base_actual(base(Cs, Ds, Es, Ts, Js)) :-
+base_actual(base(Cs, Ds, Es, Ts, Js, Certs, Auses)) :-
     findall(cargo(A, B, C, D),          cargo(A, B, C, D),          Cs),
     findall(depto(A, B),                depto(A, B),                Ds),
     findall(empleado(A, B, C, D, E, F), empleado(A, B, C, D, E, F), Es),
     findall(tarea(A, B, C, D, E, F),    tarea(A, B, C, D, E, F),    Ts),
-    findall(jefe_de(A, B),              jefe_de(A, B),              Js).
+    findall(jefe_de(A, B),              jefe_de(A, B),              Js),
+    findall(certificacion(A, B, C),     certificacion(A, B, C),     Certs),
+    findall(ausencia(A, B, C, D),       ausencia(A, B, C, D),       Auses).
 
 vaciar_base :-
     retractall(cargo(_, _, _, _)), retractall(depto(_, _)),
     retractall(empleado(_, _, _, _, _, _)), retractall(tarea(_, _, _, _, _, _)),
-    retractall(jefe_de(_, _)).
+    retractall(jefe_de(_, _)),
+    retractall(certificacion(_, _, _)), retractall(ausencia(_, _, _, _)).
 
 escribir_texto(Ruta, Texto) :-
     setup_call_cleanup(open(Ruta, write, S, [encoding(utf8)]), write(S, Texto), close(S)).
@@ -55,6 +58,21 @@ sin_jefes([T|Ts], R) :-
     ;   R = [T|R1]
     ),
     sin_jefes(Ts, R1).
+
+%% guardar_sin_fase3(+Origen, +Destino): copia un estado eliminando
+%% certificacion/3 y ausencia/4, simulando un archivo guardado en la Fase 2.
+guardar_sin_fase3(Origen, Destino) :-
+    leer_terminos(Origen, Terminos),
+    sin_fase3(Terminos, SinFase3),
+    escribir_terminos(Destino, SinFase3).
+
+sin_fase3([], []).
+sin_fase3([T|Ts], R) :-
+    (   ( T = certificacion(_, _, _) ; T = ausencia(_, _, _, _) )
+    ->  R = R1
+    ;   R = [T|R1]
+    ),
+    sin_fase3(Ts, R1).
 
 escribir_terminos(Ruta, Terminos) :-
     setup_call_cleanup(open(Ruta, write, S, [encoding(utf8)]),
@@ -187,6 +205,60 @@ t_archivo_nivel_invalido(Dir) :-
               anexar_texto(R1, "jefe_de(e06, e05).\n"),
               rechaza_sin_cambios(R1, rrhh_error(nivel_incompatible(_, _))) )).
 
+%% Las certificaciones y ausencias se conservan tras guardar y cargar.
+t_fase3_persiste(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R),
+              agregar_certificacion(e12, 'Certificado prueba', date(2027, 1, 1)),
+              agregar_ausencia(e12, permiso, date(2026, 12, 20), date(2026, 12, 21)),
+              guardar_base(R), vaciar_base, cargar_base(R),
+              certificacion(e12, 'Certificado prueba', date(2027, 1, 1)),
+              ausencia(e12, permiso, date(2026, 12, 20), date(2026, 12, 21)) )).
+
+%% Un archivo de la Fase 2 (sin certificaciones ni ausencias) carga sin error y
+%% deja esos hechos vacios.
+t_fase2_sin_fase3(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), ruta_en(Dir, 'fase2.pl', R1),
+              guardar_base(R), guardar_sin_fase3(R, R1),
+              vaciar_base, cargar_base(R1),
+              \+ certificacion(_, _, _),
+              \+ ausencia(_, _, _, _),
+              empleado(e01, _, _, _, _, _) )).
+
+t_cert_referencia_rota(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "certificacion(e98, 'Fantasma', date(2027,1,1)).\n"),
+              rechaza_sin_cambios(R, rrhh_error(referencia_rota(_, _))) )).
+
+t_ausencia_referencia_rota(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "ausencia(e98, permiso, date(2027,1,1), date(2027,1,2)).\n"),
+              rechaza_sin_cambios(R, rrhh_error(referencia_rota(_, _))) )).
+
+t_cert_clave_duplicada(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "certificacion(e01, 'Gestion de proyectos', date(2030,1,1)).\n"),
+              rechaza_sin_cambios(R, rrhh_error(clave_duplicada(e01-'Gestion de proyectos'))) )).
+
+t_ausencia_clave_duplicada(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "ausencia(e07, vacaciones, date(2026,11,28), date(2026,12,5)).\n"),
+              rechaza_sin_cambios(R, rrhh_error(clave_duplicada(e07-date(2026,11,28)))) )).
+
+t_ausencia_solapada(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "ausencia(e07, permiso, date(2026,12,4), date(2026,12,7)).\n"),
+              rechaza_sin_cambios(R, rrhh_error(ausencia_solapada(_, _, _))) )).
+
+t_tipo_ausencia_invalido(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "ausencia(e12, licencia, date(2027,1,1), date(2027,1,2)).\n"),
+              rechaza_sin_cambios(R, rrhh_error(tipo_ausencia_invalido(licencia))) )).
+
+t_rango_ausencia_invalido(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "ausencia(e12, permiso, date(2027,1,5), date(2027,1,1)).\n"),
+              rechaza_sin_cambios(R, rrhh_error(rango_invalido(_, _))) )).
+
 % ===============================================================
 :- begin_tests(persistencia).
 
@@ -211,6 +283,8 @@ test(jerarquia_se_conserva)                       :- con_dir_temporal(t_jerarqui
 test(archivo_fase1_sin_jefe_carga)                :- con_dir_temporal(t_fase1_sin_jefe).
 test(archivo_con_ciclo_se_rechaza)                :- con_dir_temporal(t_archivo_con_ciclo).
 test(archivo_con_nivel_invalido_se_rechaza)       :- con_dir_temporal(t_archivo_nivel_invalido).
+test(certificaciones_y_ausencias_persisten)       :- con_dir_temporal(t_fase3_persiste).
+test(archivo_fase2_sin_fase3_carga)               :- con_dir_temporal(t_fase2_sin_fase3).
 
 :- end_tests(persistencia).
 
@@ -224,5 +298,12 @@ test(hecho_con_variables_se_rechaza)              :- con_dir_temporal(t_hecho_co
 test(referencia_rota_se_rechaza)                  :- con_dir_temporal(t_referencia_rota).
 test(clave_duplicada_se_rechaza)                  :- con_dir_temporal(t_clave_duplicada).
 test(campo_invalido_se_rechaza)                   :- con_dir_temporal(t_campo_invalido).
+test(cert_referencia_rota_se_rechaza)             :- con_dir_temporal(t_cert_referencia_rota).
+test(ausencia_referencia_rota_se_rechaza)         :- con_dir_temporal(t_ausencia_referencia_rota).
+test(cert_clave_duplicada_se_rechaza)             :- con_dir_temporal(t_cert_clave_duplicada).
+test(ausencia_clave_duplicada_se_rechaza)         :- con_dir_temporal(t_ausencia_clave_duplicada).
+test(ausencia_solapada_se_rechaza)                :- con_dir_temporal(t_ausencia_solapada).
+test(tipo_ausencia_invalido_se_rechaza)           :- con_dir_temporal(t_tipo_ausencia_invalido).
+test(rango_ausencia_invalido_se_rechaza)          :- con_dir_temporal(t_rango_ausencia_invalido).
 
 :- end_tests(carga_segura).
