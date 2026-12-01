@@ -65,7 +65,8 @@ agregar_empleado(Id, Nombre, Cargo, Depto, Salario, Fecha) :-
 
 %% eliminar_empleado(+Id)
 %% No permite borrar a un jefe de departamento ni a alguien con subordinados.
-%% Si se permite, elimina también su fila jefe_de/2.
+%% Si se permite, elimina en cascada su fila jefe_de/2, sus certificaciones y
+%% sus ausencias (Fase 3), para no dejar registros huerfanos.
 eliminar_empleado(Id) :-
     asegurar(existe_empleado(Id), empleado_inexistente(Id)),
     (   depto(Depto, Id)
@@ -77,7 +78,9 @@ eliminar_empleado(Id) :-
     ;   true
     ),
     retract(empleado(Id, _, _, _, _, _)),
-    retractall(jefe_de(Id, _)).
+    retractall(jefe_de(Id, _)),
+    retractall(certificacion(Id, _, _)),
+    retractall(ausencia(Id, _, _, _)).
 
 %% modificar_empleado(+Id, +Campo, +Valor)
 %% Campo: nombre | cargo | depto | salario | ingreso
