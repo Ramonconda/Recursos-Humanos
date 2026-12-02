@@ -1,6 +1,6 @@
 :- encoding(utf8).
 %% test_persistencia.pl
-%% Pruebas de guardado y carga (Fase 1.4 / 1.5).
+%% Pruebas de guardado y carga (Fases 1.4, 1.5 y 4).
 %% Usan directorios temporales y el sandbox de util.pl, así que no tocan
 %% data/estado.pl ni dejan la base modificada.
 %%
@@ -23,20 +23,25 @@ borrar_dir(Dir) :-
 
 ruta_en(Dir, Nombre, Ruta) :- directory_file_path(Dir, Nombre, Ruta).
 
-base_actual(base(Cs, Ds, Es, Ts, Js, Certs, Auses)) :-
+base_actual(base(Cs, Ds, Es, Ts, Js, Certs, Auses, Asigs, Disp, Reqs)) :-
     findall(cargo(A, B, C, D),          cargo(A, B, C, D),          Cs),
     findall(depto(A, B),                depto(A, B),                Ds),
     findall(empleado(A, B, C, D, E, F), empleado(A, B, C, D, E, F), Es),
     findall(tarea(A, B, C, D, E, F),    tarea(A, B, C, D, E, F),    Ts),
     findall(jefe_de(A, B),              jefe_de(A, B),              Js),
     findall(certificacion(A, B, C),     certificacion(A, B, C),     Certs),
-    findall(ausencia(A, B, C, D),       ausencia(A, B, C, D),       Auses).
+    findall(ausencia(A, B, C, D),       ausencia(A, B, C, D),       Auses),
+    findall(asignacion(A, B, C),        asignacion(A, B, C),        Asigs),
+    findall(disponibilidad(A, B, C),    disponibilidad(A, B, C),    Disp),
+    findall(requiere_cert(A, B),        requiere_cert(A, B),        Reqs).
 
 vaciar_base :-
     retractall(cargo(_, _, _, _)), retractall(depto(_, _)),
     retractall(empleado(_, _, _, _, _, _)), retractall(tarea(_, _, _, _, _, _)),
     retractall(jefe_de(_, _)),
-    retractall(certificacion(_, _, _)), retractall(ausencia(_, _, _, _)).
+    retractall(certificacion(_, _, _)), retractall(ausencia(_, _, _, _)),
+    retractall(asignacion(_, _, _)), retractall(disponibilidad(_, _, _)),
+    retractall(requiere_cert(_, _)).
 
 escribir_texto(Ruta, Texto) :-
     setup_call_cleanup(open(Ruta, write, S, [encoding(utf8)]), write(S, Texto), close(S)).
@@ -73,6 +78,24 @@ sin_fase3([T|Ts], R) :-
     ;   R = [T|R1]
     ),
     sin_fase3(Ts, R1).
+
+%% guardar_sin_fase4(+Origen, +Destino): copia un estado eliminando
+%% asignacion/3, disponibilidad/3 y requiere_cert/2, simulando un archivo
+%% guardado en la Fase 3.
+guardar_sin_fase4(Origen, Destino) :-
+    leer_terminos(Origen, Terminos),
+    sin_fase4(Terminos, SinFase4),
+    escribir_terminos(Destino, SinFase4).
+
+sin_fase4([], []).
+sin_fase4([T|Ts], R) :-
+    (   ( T = asignacion(_, _, _)
+        ; T = disponibilidad(_, _, _)
+        ; T = requiere_cert(_, _) )
+    ->  R = R1
+    ;   R = [T|R1]
+    ),
+    sin_fase4(Ts, R1).
 
 escribir_terminos(Ruta, Terminos) :-
     setup_call_cleanup(open(Ruta, write, S, [encoding(utf8)]),
@@ -224,6 +247,100 @@ t_fase2_sin_fase3(Dir) :-
               \+ ausencia(_, _, _, _),
               empleado(e01, _, _, _, _, _) )).
 
+%% Asignaciones, disponibilidad y requisitos se conservan tras guardar y cargar.
+t_fase4_persiste(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R),
+              agregar_certificacion(e12, 'Certificado prueba', date(2027, 1, 1)),
+              agregar_requisito_cert(turno(manana), 'Certificado prueba'),
+              agregar_disponibilidad(e12, lunes, manana),
+              agregar_asignacion(e12, date(2026, 12, 7), manana),
+              guardar_base(R), vaciar_base, cargar_base(R),
+              certificacion(e12, 'Certificado prueba', date(2027, 1, 1)),
+              requiere_cert(turno(manana), 'Certificado prueba'),
+              disponibilidad(e12, lunes, manana),
+              asignacion(e12, date(2026, 12, 7), manana) )).
+
+%% Un archivo de la Fase 3 (sin las tablas de la Fase 4) carga sin error y deja
+%% esos hechos vacios.
+t_fase3_sin_fase4(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), ruta_en(Dir, 'fase3.pl', R1),
+              guardar_base(R), guardar_sin_fase4(R, R1),
+              vaciar_base, cargar_base(R1),
+              \+ asignacion(_, _, _),
+              \+ disponibilidad(_, _, _),
+              \+ requiere_cert(_, _),
+              empleado(e01, _, _, _, _, _) )).
+
+%% D16: la carga no vuelve a evaluar restricciones. Las dos asignaciones de
+%% abajo violan el descanso (tarde D -> manana D+1) pero se cargan igual.
+t_fase4_no_reevalua_restricciones(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "asignacion(e12, date(2026,12,7), tarde).\n"),
+              anexar_texto(R, "asignacion(e12, date(2026,12,8), manana).\n"),
+              vaciar_base, cargar_base(R),
+              asignacion(e12, date(2026, 12, 7), tarde),
+              asignacion(e12, date(2026, 12, 8), manana) )).
+
+t_asignacion_referencia_rota(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "asignacion(e98, date(2026,12,7), manana).\n"),
+              rechaza_sin_cambios(R, rrhh_error(referencia_rota(_, _))) )).
+
+t_disponibilidad_referencia_rota(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "disponibilidad(e98, lunes, manana).\n"),
+              rechaza_sin_cambios(R, rrhh_error(referencia_rota(_, _))) )).
+
+t_requisito_tarea_referencia_rota(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "requiere_cert(tarea(t99), 'Certificado X').\n"),
+              rechaza_sin_cambios(R, rrhh_error(referencia_rota(_, _))) )).
+
+t_asignacion_clave_duplicada(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R),
+              agregar_asignacion(e12, date(2026, 12, 7), manana),
+              guardar_base(R),
+              anexar_texto(R, "asignacion(e12, date(2026,12,7), manana).\n"),
+              rechaza_sin_cambios(R,
+                  rrhh_error(clave_duplicada(e12-date(2026, 12, 7)))) )).
+
+t_disponibilidad_clave_duplicada(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "disponibilidad(e07, lunes, manana).\n"),
+              rechaza_sin_cambios(R,
+                  rrhh_error(clave_duplicada(e07-lunes-manana))) )).
+
+t_requisito_clave_duplicada(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R),
+              agregar_requisito_cert(turno(manana), 'Certificado X'),
+              guardar_base(R),
+              anexar_texto(R,
+                  "requiere_cert(turno(manana), 'Certificado X').\n"),
+              rechaza_sin_cambios(R,
+                  rrhh_error(clave_duplicada(turno(manana)-'Certificado X'))) )).
+
+t_dia_invalido_persistencia(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "disponibilidad(e12, festivo, manana).\n"),
+              rechaza_sin_cambios(R, rrhh_error(dia_invalido(festivo))) )).
+
+t_turno_invalido_persistencia(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "asignacion(e12, date(2026,12,7), inexistente).\n"),
+              rechaza_sin_cambios(R,
+                  rrhh_error(turno_inexistente(inexistente))) )).
+
+t_objetivo_invalido_persistencia(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "requiere_cert(foo(bar), 'Certificado X').\n"),
+              rechaza_sin_cambios(R,
+                  rrhh_error(objetivo_invalido(foo(bar)))) )).
+
+t_cert_invalido_requisito(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "requiere_cert(turno(manana), '').\n"),
+              rechaza_sin_cambios(R, rrhh_error(nombre_invalido(''))) )).
+
 t_cert_referencia_rota(Dir) :-
     sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
               anexar_texto(R, "certificacion(e98, 'Fantasma', date(2027,1,1)).\n"),
@@ -285,6 +402,10 @@ test(archivo_con_ciclo_se_rechaza)                :- con_dir_temporal(t_archivo_
 test(archivo_con_nivel_invalido_se_rechaza)       :- con_dir_temporal(t_archivo_nivel_invalido).
 test(certificaciones_y_ausencias_persisten)       :- con_dir_temporal(t_fase3_persiste).
 test(archivo_fase2_sin_fase3_carga)               :- con_dir_temporal(t_fase2_sin_fase3).
+test(asignaciones_disponibilidad_y_requisitos_persisten) :-
+    con_dir_temporal(t_fase4_persiste).
+test(archivo_fase3_sin_fase4_carga)               :- con_dir_temporal(t_fase3_sin_fase4).
+test(carga_no_reevalua_restricciones)             :- con_dir_temporal(t_fase4_no_reevalua_restricciones).
 
 :- end_tests(persistencia).
 
@@ -305,5 +426,15 @@ test(ausencia_clave_duplicada_se_rechaza)         :- con_dir_temporal(t_ausencia
 test(ausencia_solapada_se_rechaza)                :- con_dir_temporal(t_ausencia_solapada).
 test(tipo_ausencia_invalido_se_rechaza)           :- con_dir_temporal(t_tipo_ausencia_invalido).
 test(rango_ausencia_invalido_se_rechaza)          :- con_dir_temporal(t_rango_ausencia_invalido).
+test(asignacion_referencia_rota_se_rechaza)       :- con_dir_temporal(t_asignacion_referencia_rota).
+test(disponibilidad_referencia_rota_se_rechaza)   :- con_dir_temporal(t_disponibilidad_referencia_rota).
+test(requisito_tarea_referencia_rota_se_rechaza)  :- con_dir_temporal(t_requisito_tarea_referencia_rota).
+test(asignacion_clave_duplicada_se_rechaza)       :- con_dir_temporal(t_asignacion_clave_duplicada).
+test(disponibilidad_clave_duplicada_se_rechaza)   :- con_dir_temporal(t_disponibilidad_clave_duplicada).
+test(requisito_clave_duplicada_se_rechaza)        :- con_dir_temporal(t_requisito_clave_duplicada).
+test(dia_invalido_se_rechaza)                     :- con_dir_temporal(t_dia_invalido_persistencia).
+test(turno_invalido_se_rechaza)                   :- con_dir_temporal(t_turno_invalido_persistencia).
+test(objetivo_invalido_se_rechaza)                :- con_dir_temporal(t_objetivo_invalido_persistencia).
+test(cert_invalido_requisito_se_rechaza)          :- con_dir_temporal(t_cert_invalido_requisito).
 
 :- end_tests(carga_segura).

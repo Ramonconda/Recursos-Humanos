@@ -82,11 +82,16 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 - [x] 4. Alertas consolidadas (`alertas_certificaciones/2` y `alertas_consolidadas/2`).
 
 ### Fase 4: Motor de reglas de restricciones
-1. `descanso_suficiente(Emp, FechaTurnoNuevo)`.
-2. `dentro_limite_semanal(Emp, Semana, HorasNuevas)`.
-3. `disponible(Emp, Fecha, Turno)` (disponibilidad + ausencias + certificaciones).
-4. `puede_asignarse(Emp, Fecha, Turno)` que combina todo.
-5. `motivo_rechazo(Emp, Fecha, Turno, Motivo)` para explicar violaciones.
+- [x] 1. `descanso_suficiente(Emp, Fecha, Turno)` (firma ampliada: D2).
+- [x] 2. `dentro_limite_semanal(Emp, Semana, HorasNuevas)`.
+- [x] 3. `disponible(Emp, Fecha, Turno)` (disponibilidad + ausencias + certificaciones).
+- [x] 4. `puede_asignarse(Emp, Fecha, Turno)` que combina todo.
+- [x] 5. `motivo_rechazo(Emp, Fecha, Turno, Motivo)` para explicar violaciones.
+
+> **Nota (conflicto del mismo día):** si el empleado ya tiene un turno ese día,
+> `motivos_rechazo/4` puede devolver `ya_asignado/1` y `descanso_insuficiente/4` a la vez.
+> Es el mismo conflicto lógico: el descanso se compara contra todas las asignaciones.
+> La interfaz debe mostrar `ya_asignado` como causa principal y no contar dos violaciones.
 
 ### Fase 5: Planificador de turnos
 1. Primera versión por **backtracking**: recorrer turnos y asignar empleados válidos hasta cubrir `cobertura_requerida`.

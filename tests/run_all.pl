@@ -10,4 +10,6 @@
 :- ensure_loaded(test_fechas).
 :- ensure_loaded(test_certificaciones).
 :- ensure_loaded(test_ausencias).
+:- ensure_loaded(test_turnos).
+:- ensure_loaded(test_restricciones).
 :- ensure_loaded(test_persistencia).
