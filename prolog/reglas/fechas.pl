@@ -1,18 +1,31 @@
 :- encoding(utf8).
 %% fechas.pl (reglas)
-%% Aritmetica de fechas compartida por las reglas de negocio (Fase 3).
+%% Aritmetica de fechas compartida por las reglas de negocio (Fases 3 y 4).
 %%
 %% dias_entre(+Desde, +Hasta, -Dias)
 %%   Dias enteros con signo: Hasta - Desde. Mismo dia = 0, Hasta anterior a
 %%   Desde produce un numero negativo.
 %%
-%% Decision de diseno (D8): la diferencia se calcula con date_time_stamp/2 a
-%% offset 0 (UTC, sin horario de verano) y round/1, de modo que el resultado no
-%% depende de la zona horaria ni del cambio de hora. Se asume que las fechas ya
-%% fueron validadas con fecha_valida/1 (reglas/gestion.pl).
+%% sumar_dias(+Fecha, +N, -Nueva)
+%%   Desplaza N dias (entero con signo), cruzando mes y anio, con bisiestos
+%%   correctos.
+%%
+%% dia_semana(+Fecha, -Dia)
+%%   Atom del dia de la semana: lunes, martes, miercoles, jueves, viernes,
+%%   sabado o domingo.
+%%
+%% inicio_semana(+Fecha, -Lunes)
+%%   Fecha del lunes de la semana que contiene Fecha (semana de lunes a
+%%   domingo). Si Fecha ya es lunes, devuelve la misma fecha.
+%%
+%% Decision de diseno (D8): las diferencias y los desplazamientos se calculan
+%% con date_time_stamp/2 y stamp_date_time/3 a offset UTC (sin horario de
+%% verano), de modo que el resultado no depende de la zona horaria ni del
+%% cambio de hora. Se asume que las fechas ya fueron validadas con
+%% fecha_valida/1 (reglas/gestion.pl).
 %%
 %% Depende de: reglas/gestion.pl (fecha_valida/1, usada por quien llama).
-%% Lo reutilizaran las fases 4 y 5 para evaluar vigencias en la fecha del turno.
+%% Lo reutilizan las fases 4 y 5 para descansos, semanas y vigencias.
 
 % ===============================================================
 % Diferencia en dias
@@ -28,3 +41,38 @@ dias_entre(Desde, Hasta, Dias) :-
 %% Medianoche UTC de la fecha; 'UTC' evita el desfase por horario de verano.
 fecha_a_stamp(date(A, M, D), Segundos) :-
     date_time_stamp(date(A, M, D, 0, 0, 0, 0, 'UTC', -), Segundos).
+
+% ===============================================================
+% Desplazamiento y semana
+% ===============================================================
+
+%% sumar_dias(+Fecha, +N, -Nueva)
+%% N entero con signo; cruza mes y anio y respeta los bisiestos.
+sumar_dias(Fecha, N, Nueva) :-
+    integer(N),
+    fecha_a_stamp(Fecha, Segundos),
+    Nuevos is Segundos + N * 86400,
+    stamp_date_time(Nuevos, date(A, M, D, _, _, _, _, _, _), 'UTC'),
+    Nueva = date(A, M, D).
+
+%% dia_semana(+Fecha, -Dia)
+%% day_of_the_week/2 devuelve 1 = lunes ... 7 = domingo.
+dia_semana(Fecha, Dia) :-
+    day_of_the_week(Fecha, Numero),
+    numero_dia(Numero, Dia).
+
+numero_dia(1, lunes).
+numero_dia(2, martes).
+numero_dia(3, miercoles).
+numero_dia(4, jueves).
+numero_dia(5, viernes).
+numero_dia(6, sabado).
+numero_dia(7, domingo).
+
+%% inicio_semana(+Fecha, -Lunes)
+%% Retrocede hasta el lunes de la semana que contiene Fecha. Un domingo
+%% pertenece a la semana que empezo seis dias antes.
+inicio_semana(Fecha, Lunes) :-
+    day_of_the_week(Fecha, Numero),
+    Atras is 1 - Numero,
+    sumar_dias(Fecha, Atras, Lunes).

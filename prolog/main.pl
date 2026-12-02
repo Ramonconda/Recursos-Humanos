@@ -10,9 +10,12 @@
 :- ensure_loaded('datos/jerarquia').
 :- ensure_loaded('datos/certificaciones').
 :- ensure_loaded('datos/ausencias').
+:- ensure_loaded('datos/turnos').
 :- ensure_loaded('reglas/gestion').
 :- ensure_loaded('reglas/jerarquia').
 :- ensure_loaded('reglas/fechas').
 :- ensure_loaded('reglas/certificaciones').
 :- ensure_loaded('reglas/ausencias').
+:- ensure_loaded('reglas/turnos').
+:- ensure_loaded('reglas/restricciones').
 :- ensure_loaded('persistencia').
