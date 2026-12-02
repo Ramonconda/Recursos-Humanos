@@ -1,12 +1,13 @@
 :- encoding(utf8).
 %% persistencia.pl
-%% Guardado y carga del estado del sistema (Fase 1.4 del plan).
+%% Guardado y carga del estado del sistema (Fases 1.4 y 4 del plan).
 %%
 %% El estado son los hechos dinámicos: cargo/4, depto/2, empleado/6, tarea/6,
-%% jefe_de/2, certificacion/3 y ausencia/4. Se guarda como texto Prolog legible
-%% (un hecho por línea) en data/estado.pl. Los catálogos estáticos
-%% (prioridad_tarea/2, estado_tarea/1, tipo_ausencia/1 y
-%% umbral_alerta_certificacion/1) no forman parte del estado guardado.
+%% jefe_de/2, certificacion/3, ausencia/4, asignacion/3, disponibilidad/3 y
+%% requiere_cert/2. Se guarda como texto Prolog legible (un hecho por línea) en
+%% data/estado.pl. Los catálogos estáticos (prioridad_tarea/2, estado_tarea/1,
+%% tipo_ausencia/1, umbral_alerta_certificacion/1, turno/4 y dia_valido/1) no
+%% forman parte del estado guardado.
 %%
 %% Flujo previsto:
 %%   - Al arrancar:  iniciar_base/0   (carga data/estado.pl si existe; si no,
@@ -27,10 +28,11 @@
 %%   nivel_incompatible(jefe_de(Empleado), jefe(Jefe)), ausencia_solapada(Emp, Ini, Fin)
 %%   (más los de validación de gestion.pl, p. ej. salario_invalido(S)).
 %%
-%% Compatibilidad: un archivo de la Fase 1 (sin jefe_de/2) o de la Fase 2 (sin
-%% certificacion/3 ni ausencia/4) carga sin error y deja vacíos los hechos que
-%% falten (la jerarquía, las certificaciones y las ausencias solo se rellenan
-%% con las operaciones del CRUD o con un estado guardado posterior).
+%% Compatibilidad: un archivo de la Fase 1 (sin jefe_de/2), de la Fase 2 (sin
+%% certificacion/3 ni ausencia/4) o de la Fase 3 (sin asignacion/3,
+%% disponibilidad/3 ni requiere_cert/2) carga sin error y deja vacíos los hechos
+%% que falten. La carga valida estructura y referencias, pero no vuelve a
+%% evaluar las restricciones de las asignaciones cargadas (D16).
 %%
 %% Depende de gestion.pl (validaciones y error_rrhh/1): cargar después de él.
 
@@ -52,6 +54,9 @@ predicado_persistente(tarea/6).
 predicado_persistente(jefe_de/2).
 predicado_persistente(certificacion/3).
 predicado_persistente(ausencia/4).
+predicado_persistente(asignacion/3).
+predicado_persistente(disponibilidad/3).
+predicado_persistente(requiere_cert/2).
 
 % ===============================================================
 % Ruta del archivo de estado
@@ -123,14 +128,10 @@ cargar_base(Archivo) :-
     ;   error_rrhh(archivo_inexistente(Archivo))
     ),
     leer_terminos(Archivo, Terminos),
-    clasificar(Terminos, Cargos, Deptos, Empleados, Tareas, Jerarquia,
-               Certificaciones, Ausencias),
-    maplist(claves_unicas,
-            [Cargos, Deptos, Empleados, Tareas, Jerarquia, Certificaciones, Ausencias]),
-    validar_referencias(Cargos, Deptos, Empleados, Jerarquia,
-                        Certificaciones, Ausencias),
-    reemplazar_base(Cargos, Deptos, Empleados, Tareas, Jerarquia,
-                    Certificaciones, Ausencias).
+    clasificar(Terminos, Base),
+    maplist(claves_unicas_grupo, Base),
+    validar_referencias(Base),
+    reemplazar_base(Base).
 
 leer_terminos(Archivo, Terminos) :-
     catch(
@@ -149,38 +150,39 @@ leer_todos(Entrada, Terminos) :-
         leer_todos(Entrada, Resto)
     ).
 
-%% clasificar(+Terminos, -Cargos, -Deptos, -Empleados, -Tareas, -Jerarquia,
-%%           -Certificaciones, -Ausencias)
-%% Cada término debe ser un hecho completo (sin variables) de un predicado persistente
-%% y pasar la validación de sus campos.
-clasificar([], [], [], [], [], [], [], []).
-clasificar([T|Resto], Cs, Ds, Es, Ts, Js, Certs, Auses) :-
-    clasificar(Resto, Cs0, Ds0, Es0, Ts0, Js0, Certs0, Auses0),
-    (   \+ ground(T)
-    ->  error_rrhh(estado_corrupto(T))
-    ;   T = cargo(_, _, _, _)
-    ->  validar_registro(T), Cs = [T|Cs0], Ds = Ds0, Es = Es0, Ts = Ts0, Js = Js0,
-        Certs = Certs0, Auses = Auses0
-    ;   T = depto(_, _)
-    ->  validar_registro(T), Cs = Cs0, Ds = [T|Ds0], Es = Es0, Ts = Ts0, Js = Js0,
-        Certs = Certs0, Auses = Auses0
-    ;   T = empleado(_, _, _, _, _, _)
-    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = [T|Es0], Ts = Ts0, Js = Js0,
-        Certs = Certs0, Auses = Auses0
-    ;   T = tarea(_, _, _, _, _, _)
-    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = Es0, Ts = [T|Ts0], Js = Js0,
-        Certs = Certs0, Auses = Auses0
-    ;   T = jefe_de(_, _)
-    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = Es0, Ts = Ts0, Js = [T|Js0],
-        Certs = Certs0, Auses = Auses0
-    ;   T = certificacion(_, _, _)
-    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = Es0, Ts = Ts0, Js = Js0,
-        Certs = [T|Certs0], Auses = Auses0
-    ;   T = ausencia(_, _, _, _)
-    ->  validar_registro(T), Cs = Cs0, Ds = Ds0, Es = Es0, Ts = Ts0, Js = Js0,
-        Certs = Certs0, Auses = [T|Auses0]
-    ;   error_rrhh(estado_corrupto(T))
+%% clasificar(+Terminos, -Base)
+%% Base es una lista de pares Predicado-Hechos, uno por cada predicado
+%% persistente (en el orden de predicado_persistente/1). Cada término debe ser
+%% un hecho completo (sin variables) de un predicado persistente y pasar la
+%% validación de sus campos.
+clasificar(Terminos, Base) :-
+    findall(Nombre/Aridad, predicado_persistente(Nombre/Aridad), Predicados),
+    maplist(grupo_vacio, Predicados, Base0),
+    foldl(agregar_termino, Terminos, Base0, Base).
+
+grupo_vacio(Predicado, Predicado-[]).
+
+agregar_termino(Termino, Base0, Base) :-
+    (   ground(Termino)
+    ->  true
+    ;   error_rrhh(estado_corrupto(Termino))
+    ),
+    functor(Termino, Nombre, Aridad),
+    Predicado = Nombre/Aridad,
+    (   select(Predicado-Hechos0, Base0, Resto)
+    ->  validar_registro(Termino),
+        append(Hechos0, [Termino], Hechos),
+        Base = [Predicado-Hechos|Resto]
+    ;   error_rrhh(estado_corrupto(Termino))
     ).
+
+%% claves_unicas_grupo(+Predicado-Hechos)
+claves_unicas_grupo(_-Hechos) :-
+    claves_unicas(Hechos).
+
+%% hechos_de(+Predicado, +Base, -Hechos)
+hechos_de(Predicado, Base, Hechos) :-
+    memberchk(Predicado-Hechos, Base).
 
 %% validar_registro(+Hecho): validación de campos, sin consultar la base actual.
 validar_registro(cargo(Nombre, MaxH, Descanso, Nivel)) :-
@@ -210,10 +212,26 @@ validar_registro(ausencia(Empleado, Tipo, Inicio, Fin)) :-
     asegurar(fecha_valida(Inicio),                  fecha_invalida(Inicio)),
     asegurar(fecha_valida(Fin),                     fecha_invalida(Fin)),
     asegurar(Inicio @=< Fin,                        rango_invalido(Inicio, Fin)).
+validar_registro(asignacion(Empleado, Fecha, Turno)) :-
+    asegurar(texto_valido(Empleado),                id_invalido(Empleado)),
+    asegurar(fecha_valida(Fecha),                   fecha_invalida(Fecha)),
+    asegurar((atom(Turno), turno(Turno, _, _, _)),  turno_inexistente(Turno)).
+validar_registro(disponibilidad(Empleado, Dia, Turno)) :-
+    asegurar(texto_valido(Empleado),                id_invalido(Empleado)),
+    asegurar((atom(Dia), dia_valido(Dia)),          dia_invalido(Dia)),
+    asegurar((atom(Turno), turno(Turno, _, _, _)),  turno_inexistente(Turno)).
+validar_registro(requiere_cert(turno(Turno), Cert)) :-
+    asegurar((atom(Turno), turno(Turno, _, _, _)),  turno_inexistente(Turno)),
+    asegurar(texto_valido(Cert),                    nombre_invalido(Cert)).
+validar_registro(requiere_cert(tarea(Id), Cert)) :-
+    asegurar(texto_valido(Id),                      id_invalido(Id)),
+    asegurar(texto_valido(Cert),                    nombre_invalido(Cert)).
+validar_registro(requiere_cert(Objetivo, _)) :-
+    error_rrhh(objetivo_invalido(Objetivo)).
 
 %% clave_de(+Hecho, -Clave): clave natural de cada hecho persistente.
-%% La mayoria usa solo el primer argumento, pero certificaciones y ausencias
-%% tienen clave compuesta (Emp-Cert y Emp-Ini).
+%% La mayoria usa solo el primer argumento; certificaciones, ausencias,
+%% asignaciones, disponibilidad y requisitos usan clave compuesta.
 clave_de(cargo(Nombre, _, _, _),              Nombre).
 clave_de(depto(Nombre, _),                    Nombre).
 clave_de(empleado(Id, _, _, _, _, _),         Id).
@@ -221,6 +239,9 @@ clave_de(tarea(Id, _, _, _, _, _),            Id).
 clave_de(jefe_de(Empleado, _),                Empleado).
 clave_de(certificacion(Empleado, Cert, _),    Empleado-Cert).
 clave_de(ausencia(Empleado, _, Inicio, _),    Empleado-Inicio).
+clave_de(asignacion(Empleado, Fecha, _),      Empleado-Fecha).
+clave_de(disponibilidad(Empleado, Dia, Turno), Empleado-Dia-Turno).
+clave_de(requiere_cert(Objetivo, Cert),       Objetivo-Cert).
 
 %% claves_unicas(+Registros): la clave natural no puede repetirse.
 claves_unicas(Registros) :-
@@ -230,16 +251,25 @@ claves_unicas(Registros) :-
     ;   true
     ).
 
-%% validar_referencias(+Cargos, +Deptos, +Empleados, +Jerarquia,
-%%                     +Certificaciones, +Ausencias)
+%% validar_referencias(+Base)
 %% Integridad referencial y, para jefe_de/2, también nivel e inexistencia de
 %% ciclos. Los ciclos se comprueban antes que el nivel para dar un diagnóstico
-%% más específico (un ciclo siempre acaba violando el nivel). Las
-%% certificaciones y ausencias deben referir empleados de la lista cargada y un
+%% más específico (un ciclo siempre acaba violando el nivel). Certificaciones,
+%% ausencias, asignaciones y disponibilidad deben referir empleados de la lista
+%% cargada; los requisitos sobre tarea(Id) deben referir una tarea cargada. Un
 %% mismo empleado no puede tener ausencias solapadas. Todo se valida sobre las
 %% listas candidatas, nunca sobre la base actual.
-validar_referencias(Cargos, Deptos, Empleados, Jerarquia,
-                    Certificaciones, Ausencias) :-
+validar_referencias(Base) :-
+    hechos_de(cargo/4, Base, Cargos),
+    hechos_de(depto/2, Base, Deptos),
+    hechos_de(empleado/6, Base, Empleados),
+    hechos_de(tarea/6, Base, Tareas),
+    hechos_de(jefe_de/2, Base, Jerarquia),
+    hechos_de(certificacion/3, Base, Certificaciones),
+    hechos_de(ausencia/4, Base, Ausencias),
+    hechos_de(asignacion/3, Base, Asignaciones),
+    hechos_de(disponibilidad/3, Base, Disponibilidades),
+    hechos_de(requiere_cert/2, Base, Requisitos),
     forall(member(empleado(Id, _, Cargo, Depto, _, _), Empleados),
            (   (   member(cargo(Cargo, _, _, _), Cargos)
                ->  true
@@ -285,6 +315,22 @@ validar_referencias(Cargos, Deptos, Empleados, Jerarquia,
            ->  true
            ;   error_rrhh(referencia_rota(ausencia(Empleado), empleado(Empleado)))
            )),
+    forall(member(asignacion(Empleado, _, _), Asignaciones),
+           (   member(empleado(Empleado, _, _, _, _, _), Empleados)
+           ->  true
+           ;   error_rrhh(referencia_rota(asignacion(Empleado), empleado(Empleado)))
+           )),
+    forall(member(disponibilidad(Empleado, _, _), Disponibilidades),
+           (   member(empleado(Empleado, _, _, _, _, _), Empleados)
+           ->  true
+           ;   error_rrhh(referencia_rota(disponibilidad(Empleado),
+                                          empleado(Empleado)))
+           )),
+    forall(member(requiere_cert(tarea(Id), _), Requisitos),
+           (   member(tarea(Id, _, _, _, _, _), Tareas)
+           ->  true
+           ;   error_rrhh(referencia_rota(requiere_cert(tarea(Id)), tarea(Id)))
+           )),
     sin_solapamientos(Ausencias).
 
 %% sin_solapamientos(+Ausencias): ningun empleado puede tener dos ausencias que
@@ -319,19 +365,13 @@ nivel_jefe_valido_en_listas(Empleado, Jefe, Empleados, Cargos) :-
     member(cargo(CargoJefe, _, _, NivelJefe), Cargos),
     NivelJefe > NivelEmpleado.
 
-reemplazar_base(Cargos, Deptos, Empleados, Tareas, Jerarquia,
-                Certificaciones, Ausencias) :-
-    retractall(cargo(_, _, _, _)),
-    retractall(depto(_, _)),
-    retractall(empleado(_, _, _, _, _, _)),
-    retractall(tarea(_, _, _, _, _, _)),
-    retractall(jefe_de(_, _)),
-    retractall(certificacion(_, _, _)),
-    retractall(ausencia(_, _, _, _)),
-    maplist(assertz, Cargos),
-    maplist(assertz, Deptos),
-    maplist(assertz, Empleados),
-    maplist(assertz, Tareas),
-    maplist(assertz, Jerarquia),
-    maplist(assertz, Certificaciones),
-    maplist(assertz, Ausencias).
+%% reemplazar_base(+Base): vacía todos los predicados persistentes y carga los
+%% hechos de Base. Se ejecuta solo después de validar por completo el archivo.
+reemplazar_base(Base) :-
+    forall(member(Predicado-_, Base),
+           (   Predicado = Nombre/Aridad,
+               functor(Termino, Nombre, Aridad),
+               retractall(Termino)
+           )),
+    forall(member(_-Hechos, Base),
+           maplist(assertz, Hechos)).
