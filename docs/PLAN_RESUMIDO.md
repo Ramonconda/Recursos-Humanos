@@ -94,11 +94,26 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 > La interfaz debe mostrar `ya_asignado` como causa principal y no contar dos violaciones.
 
 ### Fase 5: Planificador de turnos
-1. Primera versión por **backtracking**: recorrer turnos y asignar empleados válidos hasta cubrir `cobertura_requerida`.
-2. Versión mejorada con **`clpfd`** (variables de decisión, `sum/3`, `all_distinct`, etiquetado con heurísticas).
-3. Criterios de optimización: preferencias, equidad de carga.
-4. **Replanificación**: al registrar una ausencia, retirar las asignaciones afectadas y reasignar solo los huecos.
-5. Contador de violaciones evitadas.
+- [x] 1. Primera versión por **backtracking** (`planificar_backtracking/2`), estricta: plan completo o fallo, con poda global y límite de inferencias.
+- [x] 2. Versión **`clpfd`** (`planificar_clpfd/4`) *best effort*: siempre devuelve plan y huecos; entrada pública `planificar_semana/3`.
+- [x] 3. Optimización lexicográfica (D6): minimizar huecos, después el máximo de horas semanales (equidad) y por último maximizar preferencias. Preferencias como desempate (RF-02.5).
+- [x] 4. **Replanificación** atómica (`registrar_ausencia_y_replanificar/5`): retira solo las asignaciones afectadas (incluido el nocturno de la víspera) y reasigna únicamente esos slots.
+- [x] 5. Contador de violaciones evitadas (D8), con las siete causas y la regla del conflicto único del mismo día.
+
+> **Decisiones y estado (Fase 5):** se adoptan D1–D15 del plan. El planificador es puro
+> (D1), lo ya asignado es fijo (D2), la cobertura es exacta (D3) y las restricciones duras
+> son las de la Fase 4, verificadas con `verificar_plan/2` (D4). Se normaliza cualquier
+> fecha al lunes de su semana (D5) y las salidas son planas y deterministas (D12).
+> `clpfd` se carga solo en `reglas/planificador_clp.pl` (D15).
+>
+> **Tiempos medidos** (semana de referencia `date(2026,12,21)`, 42 asignaciones):
+> backtracking ≈ 0,15 s; `clpfd` sin huecos ≈ 2,6 s con el límite por defecto de 30 s.
+> Con `limite_segundos` muy bajo lanza `rrhh_error(planificacion_excedida/1)`; con
+> límites intermedios devuelve el mejor plan parcial encontrado (D14).
+>
+> **Pruebas:** `tests/test_planificador.pl` (44) y `tests/test_planificador_clp.pl` (13).
+> La suite completa queda en **407 pruebas** en verde.
+
 
 ### Fase 6: Evaluación de desempeño
 1. Reglas de clasificación (umbrales configurables como hechos).
