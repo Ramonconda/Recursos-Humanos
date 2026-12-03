@@ -546,7 +546,11 @@ preferencias_de_slots([slot(Depto, Fecha, Turno, Faltan)|Slots], Celdas,
     preferencias_de_slots(Slots, Celdas, Prefs).
 
 %% cota_pref_slot(+Pesos, +Faltan, -Min, -Max)
-%% Cotas del aporte de un slot: Faltan pesos menores y Faltan mayores.
+%% Cotas del aporte de un slot. Como la cobertura admite dejar plazas sin cubrir
+%% (Suma #=< Faltan), el minimo solo suma los pesos NEGATIVOS entre los Faltan
+%% menores y el maximo solo los POSITIVOS entre los Faltan mayores. Asi el
+%% dominio siempre admite el caso "no asignar a nadie" (aporte 0) y el modelo
+%% es factible aunque el slot no pueda cubrirse.
 cota_pref_slot(Pesos, Faltan, Min, Max) :-
     msort(Pesos, Ascendente),
     reverse(Ascendente, Descendente),
@@ -554,10 +558,12 @@ cota_pref_slot(Pesos, Faltan, Min, Max) :-
     Tomar is min(Faltan, Total),
     length(Menores, Tomar),
     append(Menores, _, Ascendente),
-    sum_list(Menores, Min),
+    include(negativo, Menores, Negativos),
+    sum_list(Negativos, Min),
     length(Mayores, Tomar),
     append(Mayores, _, Descendente),
-    sum_list(Mayores, Max).
+    include(positivo, Mayores, Positivos),
+    sum_list(Positivos, Max).
 
 % ===============================================================
 % Extraccion de la solucion y salida (D12)
