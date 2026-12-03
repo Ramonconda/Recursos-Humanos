@@ -1,4 +1,4 @@
-﻿:- encoding(utf8).
+:- encoding(utf8).
 %% planificador.pl (reglas)
 %% Nucleo del planificador de turnos (Fase 5; RF-02.2, RF-02.5, RF-02.6,
 %% RF-02.7 y RF-05.3 parcial).
@@ -184,34 +184,40 @@ explicar_hueco(Depto, Fecha, Turno, Explicaciones) :-
 % ===============================================================
 
 %% verificar_plan(+Plan, -Violaciones)
-%% D9. Comprueba un plan completo contra el motor de la Fase 4 sin dejar
-%% rastro. Retira temporalmente las asignaciones de las semanas tocadas para no
-%% comparar una asignacion consigo misma y anade el plan una a una.
+%% D9. Comprueba un plan contra el motor de la Fase 4 sin dejar rastro. El plan
+%% se evalua SOBRE las asignaciones que ya hay en la base (que son fijas, D2),
+%% igual que haria confirmar_plan/1: cada asignacion nueva se comprueba con
+%% motivos_rechazo/4 contra la base y contra las asignaciones anteriores del
+%% propio plan, y despues se anade temporalmente. Una asignacion del plan que ya
+%% esta en la base (y que no repite otra del propio plan) se da por buena sin
+%% compararla consigo misma. Asi verificar_plan/2 y confirmar_plan/1 nunca se
+%% contradicen. Violaciones = [violacion(Emp, Fecha, Turno, Motivos), ...].
 verificar_plan(Plan, Violaciones) :-
     (   is_list(Plan)
     ->  true
     ;   error_rrhh(plan_invalido(Plan))
     ),
     validar_estructura_plan(Plan),
-    semanas_de_plan(Plan, Semanas),
-    guardar_asignaciones(snap_asigs(Guardadas)),
+    guardar_asignaciones(Guardadas),
     setup_call_cleanup(
-        retirar_asignaciones_semanas(Semanas),
-        verificar_plan_1(Plan, Violaciones),
-        (   retirar_lista(Plan),
-            restaurar_asignaciones(snap_asigs(Guardadas))
-        )).
+        true,
+        verificar_plan_1(Plan, [], Violaciones),
+        restaurar_asignaciones(Guardadas)).
 
-verificar_plan_1([], []).
-verificar_plan_1([Asignacion|Resto], Violaciones) :-
+verificar_plan_1([], _, []).
+verificar_plan_1([Asignacion|Resto], Vistas, Violaciones) :-
     Asignacion = asignacion(Emp, Fecha, Turno),
-    motivos_rechazo(Emp, Fecha, Turno, Motivos),
-    (   Motivos == []
+    (   \+ memberchk(Asignacion, Vistas),
+        call(Asignacion)
     ->  Violaciones = Violaciones1
-    ;   Violaciones = [violacion(Emp, Fecha, Turno, Motivos)|Violaciones1]
+    ;   motivos_rechazo(Emp, Fecha, Turno, Motivos),
+        (   Motivos == []
+        ->  Violaciones = Violaciones1
+        ;   Violaciones = [violacion(Emp, Fecha, Turno, Motivos)|Violaciones1]
+        ),
+        assertz(Asignacion)
     ),
-    assertz(Asignacion),
-    verificar_plan_1(Resto, Violaciones1).
+    verificar_plan_1(Resto, [Asignacion|Vistas], Violaciones1).
 
 validar_estructura_plan([]).
 validar_estructura_plan([asignacion(Emp, Fecha, Turno)|Resto]) :-
@@ -243,43 +249,15 @@ confirmar_plan_1([Asignacion|Resto], Hechas) :-
     confirmar_plan_1(Resto, [Asignacion|Hechas]).
 
 %% verificar_plan_generado(+Plan)
-%% D4: verifica el plan junto con las asignaciones existentes de las semanas
-%% tocadas, que el planificador trata como fijas. Si hay violaciones, falla con
-%% plan_inconsistente/1.
+%% D4: verifica el plan generado contra el motor de la Fase 4, teniendo en cuenta
+%% las asignaciones existentes (que el planificador trata como fijas). Si hay
+%% violaciones, falla con plan_inconsistente/1.
 verificar_plan_generado(Plan) :-
-    semanas_de_plan(Plan, Semanas),
-    findall(Asignacion,
-            ( asignacion(Emp, Fecha, Turno),
-              inicio_semana(Fecha, Semana),
-              memberchk(Semana, Semanas),
-              Asignacion = asignacion(Emp, Fecha, Turno),
-              \+ memberchk(Asignacion, Plan)
-            ),
-            Existentes),
-    append(Plan, Existentes, Completo),
-    verificar_plan(Completo, Violaciones),
+    verificar_plan(Plan, Violaciones),
     (   Violaciones == []
     ->  true
     ;   error_rrhh(plan_inconsistente(Violaciones))
     ).
-
-%% semanas_de_plan(+Plan, -Semanas)
-semanas_de_plan(Plan, Semanas) :-
-    findall(Semana,
-            ( member(asignacion(_, Fecha, _), Plan),
-              inicio_semana(Fecha, Semana) ),
-            Semanas0),
-    sort(Semanas0, Semanas).
-
-retirar_asignaciones_semanas(Semanas) :-
-    findall(Asignacion,
-            ( asignacion(Emp, Fecha, Turno),
-              inicio_semana(Fecha, Semana),
-              memberchk(Semana, Semanas),
-              Asignacion = asignacion(Emp, Fecha, Turno)
-            ),
-            Afectadas),
-    retirar_lista(Afectadas).
 
 % ===============================================================
 % Planificador por backtracking (D14)
@@ -300,6 +278,7 @@ planificar_backtracking(Semana0, Opciones, Plan) :-
     ),
     normalizar_semana(Semana0, Semana),
     slots_planificados(Semana, Opciones, Slots),
+    slots_alcanzables(Slots),
     plazas_de_slots(Slots, Plazas),
     opcion(Opciones, limite_inferencias, Limite, 2000000),
     guardar_asignaciones(Snap),
@@ -311,6 +290,18 @@ planificar_backtracking(Semana0, Opciones, Plan) :-
         restaurar_asignaciones(Snap)),
     verificar_plan_generado(Plan0),
     ordenar_plan(Plan0, Plan).
+
+%% slots_alcanzables(+Slots)
+%% Poda previa barata y exacta: un slot no puede pedir mas personas distintas
+%% que empleados tiene su departamento. Si alguno lo hace no existe plan
+%% completo, y se falla antes de expandir las plazas (una cobertura desmesurada
+%% agotaria la pila al expandirlas).
+slots_alcanzables(Slots) :-
+    forall(member(slot(Depto, _, _, Faltan), Slots),
+           (   empleados_de_depto(Depto, Empleados),
+               length(Empleados, N),
+               Faltan =< N
+           )).
 
 %% plazas_de_slots(+Slots, -Plazas): expande cada slot en Faltan plazas.
 plazas_de_slots(Slots, Plazas) :-
