@@ -94,11 +94,46 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 > La interfaz debe mostrar `ya_asignado` como causa principal y no contar dos violaciones.
 
 ### Fase 5: Planificador de turnos
-1. Primera versión por **backtracking**: recorrer turnos y asignar empleados válidos hasta cubrir `cobertura_requerida`.
-2. Versión mejorada con **`clpfd`** (variables de decisión, `sum/3`, `all_distinct`, etiquetado con heurísticas).
-3. Criterios de optimización: preferencias, equidad de carga.
-4. **Replanificación**: al registrar una ausencia, retirar las asignaciones afectadas y reasignar solo los huecos.
-5. Contador de violaciones evitadas.
+- [x] 1. Primera versión por **backtracking** (`planificar_backtracking/2`), estricta: plan completo o fallo, con poda global y límite de inferencias.
+- [x] 2. Versión **`clpfd`** (`planificar_clpfd/4`) *best effort*: siempre devuelve plan y huecos; entrada pública `planificar_semana/3`.
+- [x] 3. Optimización lexicográfica (D6): minimizar huecos, después el máximo de horas semanales (equidad) y por último maximizar preferencias. Preferencias como desempate (RF-02.5).
+- [x] 4. **Replanificación** atómica (`registrar_ausencia_y_replanificar/5`): retira solo las asignaciones afectadas (incluido el nocturno de la víspera) y reasigna únicamente esos slots.
+- [x] 5. Contador de violaciones evitadas (D8), con las siete causas y la regla del conflicto único del mismo día.
+
+> **Decisiones y estado (Fase 5):** se adoptan D1–D15 del plan. El planificador es puro
+> (D1), lo ya asignado es fijo (D2), la cobertura es exacta (D3) y las restricciones duras
+> son las de la Fase 4, verificadas con `verificar_plan/2` (D4). Se normaliza cualquier
+> fecha al lunes de su semana (D5) y las salidas son planas y deterministas (D12).
+> `clpfd` se carga solo en `reglas/planificador_clp.pl` (D15).
+>
+> **Tiempos medidos** (semana de referencia `date(2026,12,21)`, 42 asignaciones):
+> backtracking ≈ 0,15 s; `clpfd` sin huecos ≈ 2,6 s con el límite por defecto de 30 s.
+> Con `limite_segundos` muy bajo lanza `rrhh_error(planificacion_excedida/1)`; con
+> límites intermedios devuelve el mejor plan parcial encontrado (D14).
+>
+> **Pruebas:** `tests/test_planificador.pl` (44) y `tests/test_planificador_clp.pl` (13).
+> La suite completa queda en **407 pruebas** en verde.
+
+> **Riesgos conocidos (Fase 5):**
+> - El **backtracking** sigue siendo exponencial en el peor caso. La poda global y el
+>   límite de inferencias (2 000 000 por defecto) lo acotan, pero una instancia mucho
+>   mayor podría lanzar `rrhh_error(planificacion_excedida/1)`.
+> - La optimización **`clpfd`** es *best effort*: si se agota `limite_segundos` o el
+>   presupuesto de inferencias, devuelve el mejor plan parcial válido encontrado, no
+>   necesariamente el óptimo.
+> - `call_with_time_limit/2` se comporta de forma fiable bajo `-g` y `run_tests`, pero
+>   en este SWI-Prolog/Windows **no dispara** en scripts con `:- initialization(main)`.
+>   La planificación con límite debe ejecutarse desde el flujo normal de pruebas o con `-g`.
+> - Cargar un `data/estado.pl` antiguo (sin `cobertura_requerida/3` ni `preferencia/3`)
+>   es válido, pero **reemplaza toda la base** y deja esas tablas vacías; no se
+>   recuperan los valores del seed.
+> - `violaciones_evitadas/3` puede contar más de un `descanso_insuficiente` por celda
+>   cuando hay varias asignaciones conflictivas; es coherente con el motor de la Fase 4,
+>   pero el total no debe interpretarse como “número de empleados afectados”.
+> - Las horas de `clpfd` se escalan a décimas redondeando duraciones hacia arriba y
+>   máximos hacia abajo: nunca relaja restricciones, pero puede ser conservador con
+>   valores fraccionarios. Los pesos de preferencia están limitados a `[-5, 5]`.
+
 
 ### Fase 6: Evaluación de desempeño
 1. Reglas de clasificación (umbrales configurables como hechos).

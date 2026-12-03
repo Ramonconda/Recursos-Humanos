@@ -18,4 +18,6 @@
 :- ensure_loaded('reglas/ausencias').
 :- ensure_loaded('reglas/turnos').
 :- ensure_loaded('reglas/restricciones').
+:- ensure_loaded('reglas/planificador').
+:- ensure_loaded('reglas/planificador_clp').
 :- ensure_loaded('persistencia').

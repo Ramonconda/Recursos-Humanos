@@ -13,3 +13,5 @@
 :- ensure_loaded(test_turnos).
 :- ensure_loaded(test_restricciones).
 :- ensure_loaded(test_persistencia).
+:- ensure_loaded(test_planificador).
+:- ensure_loaded(test_planificador_clp).
