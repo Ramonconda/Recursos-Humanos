@@ -56,3 +56,10 @@ restaurar_estado :-
 
 sandbox(Goal) :-
     setup_call_cleanup(guardar_estado, once(Goal), restaurar_estado).
+
+%% asignaciones_actuales(-Lista)
+%% Foto de las asignaciones de la base. Ayudante compartido por los tests del
+%% planificador (antes estaba duplicado en dos archivos de test y plunit avisaba
+%% de una redefinicion).
+asignaciones_actuales(Asignaciones) :-
+    findall(asignacion(E, F, T), asignacion(E, F, T), Asignaciones).

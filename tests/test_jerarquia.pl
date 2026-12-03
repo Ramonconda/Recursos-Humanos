@@ -72,22 +72,25 @@ test(ancestro_comun_sin_raiz_comun) :-
 
 % ---- Terminación con datos cíclicos ---------------------------
 % Se inserta a mano un ciclo e01 -> e07 (e07 -> e02 -> e01). Los predicados
-% deben terminar y no devolver a e01 como subordinado de sí mismo.
+% deben terminar y no devolver a e01 como subordinado de sí mismo. El limite de
+% tiempo se aplica con call_with_time_limit/2 (y no con la opcion timeout/1 de
+% plunit, que no existe en SWI-Prolog 9.0.x y hacia que estas pruebas no se
+% cargaran).
 
-test(superior_termina_con_ciclo, [timeout(5)]) :-
+test(superior_termina_con_ciclo) :-
     sandbox(( assertz(jefe_de(e01, e07)),
-              findall(S-E, superior(S, E), _) )).
+              call_with_time_limit(5, findall(S-E, superior(S, E), _)) )).
 
-test(subordinados_termina_con_ciclo, [timeout(5)]) :-
+test(subordinados_termina_con_ciclo) :-
     sandbox(( assertz(jefe_de(e01, e07)),
-              subordinados(e01, Ids),
+              call_with_time_limit(5, subordinados(e01, Ids)),
               \+ memberchk(e01, Ids),
               sort(Ids, Ordenados),
               Ids == Ordenados )).
 
-test(cadena_termina_con_ciclo, [timeout(5)]) :-
+test(cadena_termina_con_ciclo) :-
     sandbox(( assertz(jefe_de(e01, e07)),
-              cadena_de_mando(e05, Cadena),
+              call_with_time_limit(5, cadena_de_mando(e05, Cadena)),
               length(Cadena, N),
               N >= 2 )).
 
