@@ -114,6 +114,26 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 > **Pruebas:** `tests/test_planificador.pl` (44) y `tests/test_planificador_clp.pl` (13).
 > La suite completa queda en **407 pruebas** en verde.
 
+> **Riesgos conocidos (Fase 5):**
+> - El **backtracking** sigue siendo exponencial en el peor caso. La poda global y el
+>   límite de inferencias (2 000 000 por defecto) lo acotan, pero una instancia mucho
+>   mayor podría lanzar `rrhh_error(planificacion_excedida/1)`.
+> - La optimización **`clpfd`** es *best effort*: si se agota `limite_segundos` o el
+>   presupuesto de inferencias, devuelve el mejor plan parcial válido encontrado, no
+>   necesariamente el óptimo.
+> - `call_with_time_limit/2` se comporta de forma fiable bajo `-g` y `run_tests`, pero
+>   en este SWI-Prolog/Windows **no dispara** en scripts con `:- initialization(main)`.
+>   La planificación con límite debe ejecutarse desde el flujo normal de pruebas o con `-g`.
+> - Cargar un `data/estado.pl` antiguo (sin `cobertura_requerida/3` ni `preferencia/3`)
+>   es válido, pero **reemplaza toda la base** y deja esas tablas vacías; no se
+>   recuperan los valores del seed.
+> - `violaciones_evitadas/3` puede contar más de un `descanso_insuficiente` por celda
+>   cuando hay varias asignaciones conflictivas; es coherente con el motor de la Fase 4,
+>   pero el total no debe interpretarse como “número de empleados afectados”.
+> - Las horas de `clpfd` se escalan a décimas redondeando duraciones hacia arriba y
+>   máximos hacia abajo: nunca relaja restricciones, pero puede ser conservador con
+>   valores fraccionarios. Los pesos de preferencia están limitados a `[-5, 5]`.
+
 
 ### Fase 6: Evaluación de desempeño
 1. Reglas de clasificación (umbrales configurables como hechos).
