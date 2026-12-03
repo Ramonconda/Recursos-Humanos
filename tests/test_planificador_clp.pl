@@ -39,12 +39,14 @@ escenario(Min) :-
 
 slot_lunes(slot(pruebas, date(2026, 12, 21), manana)).
 
-asignaciones_actuales(Asignaciones) :-
-    findall(asignacion(E, F, T), asignacion(E, F, T), Asignaciones).
-
 empleados_del_plan(Plan, Empleados) :-
     findall(E, member(asignacion(E, _, _), Plan), Empleados0),
     msort(Empleados0, Empleados).
+
+%% huecos_totales(+Huecos, -Total): plazas sin cubrir en total.
+huecos_totales(Huecos, Total) :-
+    findall(F, member(hueco(_, _, _, F), Huecos), Fs),
+    sum_list(Fs, Total).
 
 :- begin_tests(planificador_clp).
 
@@ -170,5 +172,45 @@ test(slots_invalido,
 test(limite_invalido,
      [throws(rrhh_error(opcion_invalida(limite_segundos(0))))]) :-
     sandbox(planificar_clpfd(date(2026, 12, 21), [limite_segundos(0)], _, _)).
+
+% ---- Regresiones de la auditoria ------------------------------
+
+% Con preferencias todas positivas (o todas negativas) y un slot imposible de
+% cubrir, el modelo exigia cubrirlo (las cotas de la preferencia excluian el
+% "no asignar a nadie") y planificar_semana/3 FALLABA en vez de devolver un
+% plan parcial. Dos operarios de 40 h (10 turnos como maximo) frente a una
+% necesidad de 14 turnos: deben quedar exactamente 4 plazas sin cubrir.
+test(preferencias_positivas_con_huecos_no_hacen_fallar) :-
+    sandbox(( escenario(2),
+              establecer_preferencia(e90, manana, 3),
+              establecer_preferencia(e91, manana, 3),
+              planificar_semana(date(2026, 12, 21), Plan, Huecos),
+              length(Plan, 10),
+              huecos_totales(Huecos, 4),
+              verificar_plan(Plan, []) )).
+
+test(preferencias_negativas_con_huecos_no_hacen_fallar) :-
+    sandbox(( escenario(2),
+              establecer_preferencia(e90, manana, -2),
+              establecer_preferencia(e91, manana, -2),
+              planificar_semana(date(2026, 12, 21), Plan, Huecos),
+              length(Plan, 10),
+              huecos_totales(Huecos, 4),
+              verificar_plan(Plan, []) )).
+
+test(preferencia_negativa_no_impide_cubrir) :-
+    sandbox(( escenario(1),
+              establecer_preferencia(e90, manana, -5),
+              establecer_preferencia(e91, manana, -5),
+              planificar_semana(date(2026, 12, 21), Plan, Huecos),
+              Huecos == [],
+              length(Plan, 7) )).
+
+test(cobertura_desmesurada_devuelve_huecos) :-
+    sandbox(( escenario(1000000000),
+              planificar_semana(date(2026, 12, 21), Plan, Huecos),
+              length(Plan, 10),
+              huecos_totales(Huecos, Total),
+              Total =:= 7 * 1000000000 - 10 )).
 
 :- end_tests(planificador_clp).

@@ -34,9 +34,6 @@ solo_cobertura(Depto, Turno, Min) :-
 ausente_semana(Emp) :-
     assertz(ausencia(Emp, vacaciones, date(2026, 12, 21), date(2026, 12, 27))).
 
-asignaciones_actuales(Asignaciones) :-
-    findall(asignacion(E, F, T), asignacion(E, F, T), Asignaciones).
-
 :- begin_tests(planificador).
 
 % ---- necesidades_semana/2 -------------------------------------
@@ -386,5 +383,44 @@ test(replanificar_atomico) :-
               Error = rrhh_error(tipo_ausencia_invalido(tipo_invalido)),
               asignacion(e05, date(2026, 12, 21), manana),
               \+ ausencia(_, _, _, _) )).
+
+% ---- Regresiones de la auditoria ------------------------------
+
+% verificar_plan/2 evalua el plan SOBRE lo que ya hay en la base (D2), igual
+% que confirmar_plan/1. Antes retiraba las asignaciones existentes de la semana
+% y daba un falso "plan valido".
+test(verificar_plan_detecta_choque_con_existente) :-
+    sandbox(( limpiar_fase5,
+              assertz(asignacion(e09, date(2026, 12, 21), tarde)),
+              asignaciones_actuales(Antes),
+              verificar_plan([asignacion(e09, date(2026, 12, 22), manana)],
+                             [violacion(e09, date(2026, 12, 22), manana, Motivos)]),
+              memberchk(descanso_insuficiente(date(2026, 12, 21), tarde, 8, 12),
+                        Motivos),
+              asignaciones_actuales(Despues),
+              Antes == Despues )).
+
+test(verificar_plan_y_confirmar_plan_coinciden) :-
+    sandbox(( limpiar_fase5,
+              assertz(asignacion(e09, date(2026, 12, 21), tarde)),
+              Plan = [asignacion(e09, date(2026, 12, 22), manana)],
+              verificar_plan(Plan, [_|_]),
+              catch(( confirmar_plan(Plan), Resultado = aceptado ),
+                    rrhh_error(asignacion_rechazada(_, _, _, _)),
+                    Resultado = rechazado),
+              Resultado == rechazado )).
+
+test(verificar_plan_marca_asignacion_repetida) :-
+    sandbox(( limpiar_fase5,
+              A = asignacion(e10, date(2026, 12, 21), manana),
+              verificar_plan([A, A], [violacion(e10, date(2026, 12, 21), manana, M)]),
+              memberchk(ya_asignado(manana), M) )).
+
+% Una cobertura desmesurada no debe agotar la pila: no existe plan completo y
+% planificar_backtracking/2 falla limpiamente.
+test(backtracking_cobertura_desmesurada_falla_limpio) :-
+    sandbox(( limpiar_fase5,
+              establecer_cobertura(operaciones, manana, 1000000000),
+              \+ planificar_backtracking(date(2026, 12, 21), _) )).
 
 :- end_tests(planificador).

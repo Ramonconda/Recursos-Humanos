@@ -111,8 +111,8 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 > Con `limite_segundos` muy bajo lanza `rrhh_error(planificacion_excedida/1)`; con
 > límites intermedios devuelve el mejor plan parcial encontrado (D14).
 >
-> **Pruebas:** `tests/test_planificador.pl` (44) y `tests/test_planificador_clp.pl` (13).
-> La suite completa queda en **407 pruebas** en verde.
+> **Pruebas:** `tests/test_planificador.pl` (48) y `tests/test_planificador_clp.pl` (17).
+> La suite completa queda en **415 pruebas** en verde (tras la auditoría de abajo).
 
 > **Riesgos conocidos (Fase 5):**
 > - El **backtracking** sigue siendo exponencial en el peor caso. La poda global y el
@@ -134,6 +134,24 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 >   máximos hacia abajo: nunca relaja restricciones, pero puede ser conservador con
 >   valores fraccionarios. Los pesos de preferencia están limitados a `[-5, 5]`.
 
+> **Auditoría de las Fases 1–5 (correcciones aplicadas):**
+> - **`planificar_semana/3` fallaba** (en lugar de devolver plan parcial y huecos) cuando
+>   había preferencias todas positivas o todas negativas y algún slot no podía cubrirse:
+>   las cotas de `cota_pref_slot/4` suponían que siempre se asigna a `Faltan` personas y
+>   excluían el «no asignar a nadie». Ahora el mínimo suma solo pesos negativos y el
+>   máximo solo positivos.
+> - **`verificar_plan/2` daba falsos «plan válido»** cuando el plan chocaba con asignaciones
+>   ya existentes de la misma semana (las retiraba temporalmente) y entraba en
+>   contradicción con `confirmar_plan/1`. Ahora comprueba contra la base real.
+> - **`planificar_backtracking/2` agotaba la pila** con una cobertura desmesurada: ahora
+>   falla limpiamente con una poda previa (`slots_alcanzables/1`).
+> - **Pruebas portables:** los tres tests con `timeout(5)` de `test_jerarquia.pl` no se
+>   cargaban en SWI-Prolog 9.0.x (la opción de plunit es posterior); se usa
+>   `call_with_time_limit/2`. El ayudante `asignaciones_actuales/1` estaba duplicado en
+>   dos archivos de test y pasa a `tests/util.pl`.
+> - Se elimina un BOM de `planificador.pl` (único archivo que lo tenía) y se añade
+>   `.gitignore` (`data/` es un artefacto de ejecución).
+> - Cada hallazgo tiene prueba de regresión; sin el parche, 5 de ellas fallan.
 
 ### Fase 6: Evaluación de desempeño
 1. Reglas de clasificación (umbrales configurables como hechos).
