@@ -12,12 +12,15 @@
 
 % ---- Ayudas ---------------------------------------------------
 
-%% base_turnos(-b(Asignaciones, Disponibilidad, Requisitos)): foto de las tres
-%% tablas nuevas para comprobar que un error no las modifica.
-base_turnos(b(Asigs, Disp, Reqs)) :-
-    findall(asignacion(A, B, C),     asignacion(A, B, C),     Asigs),
-    findall(disponibilidad(A, B, C), disponibilidad(A, B, C), Disp),
-    findall(requiere_cert(A, B),     requiere_cert(A, B),     Reqs).
+%% base_turnos(-b(Asignaciones, Disponibilidad, Requisitos, Coberturas,
+%%                Preferencias)): foto de las tablas de la Fase 4/5 para
+%% comprobar que un error no las modifica.
+base_turnos(b(Asigs, Disp, Reqs, Covs, Prefs)) :-
+    findall(asignacion(A, B, C),        asignacion(A, B, C),        Asigs),
+    findall(disponibilidad(A, B, C),    disponibilidad(A, B, C),    Disp),
+    findall(requiere_cert(A, B),        requiere_cert(A, B),        Reqs),
+    findall(cobertura_requerida(A, B, C), cobertura_requerida(A, B, C), Covs),
+    findall(preferencia(A, B, C),       preferencia(A, B, C),       Prefs).
 
 :- begin_tests(turnos).
 
@@ -192,6 +195,128 @@ test(requisito_error_no_modifica_base) :-
     sandbox(( agregar_requisito_cert(turno(manana), 'Certificado X'),
               base_turnos(Antes),
               catch(agregar_requisito_cert(turno(manana), 'Certificado X'), _, true),
+              base_turnos(Despues),
+              Antes == Despues )).
+
+% ---- CRUD de cobertura requerida (D3) -------------------------
+
+test(cobertura_vacia) :-
+    sandbox(( retractall(cobertura_requerida(_, _, _)),
+              cobertura_de(operaciones, []) )).
+
+test(alta_y_listado_cobertura) :-
+    sandbox(( retractall(cobertura_requerida(_, _, _)),
+              establecer_cobertura(operaciones, noche,  2),
+              establecer_cobertura(operaciones, manana, 1),
+              establecer_cobertura(operaciones, tarde,  3),
+              cobertura_de(operaciones, [manana-1, tarde-3, noche-2]) )).
+
+test(cobertura_upsert) :-
+    sandbox(( retractall(cobertura_requerida(_, _, _)),
+              establecer_cobertura(operaciones, manana, 1),
+              establecer_cobertura(operaciones, manana, 4),
+              findall(Min, cobertura_requerida(operaciones, manana, Min), [4]),
+              cobertura_de(operaciones, [manana-4]) )).
+
+test(cobertura_depto_inexistente,
+     [throws(rrhh_error(depto_inexistente(inexistente)))]) :-
+    sandbox(establecer_cobertura(inexistente, manana, 1)).
+
+test(cobertura_turno_inexistente,
+     [throws(rrhh_error(turno_inexistente(inexistente)))]) :-
+    sandbox(establecer_cobertura(operaciones, inexistente, 1)).
+
+test(cobertura_min_cero,
+     [throws(rrhh_error(cobertura_invalida(0)))]) :-
+    sandbox(establecer_cobertura(operaciones, manana, 0)).
+
+test(cobertura_min_negativo,
+     [throws(rrhh_error(cobertura_invalida(-1)))]) :-
+    sandbox(establecer_cobertura(operaciones, manana, -1)).
+
+test(cobertura_min_no_entero,
+     [throws(rrhh_error(cobertura_invalida(1.5)))]) :-
+    sandbox(establecer_cobertura(operaciones, manana, 1.5)).
+
+test(baja_cobertura) :-
+    sandbox(( retractall(cobertura_requerida(_, _, _)),
+              establecer_cobertura(operaciones, manana, 2),
+              eliminar_cobertura(operaciones, manana),
+              cobertura_de(operaciones, []) )).
+
+test(baja_cobertura_inexistente,
+     [throws(rrhh_error(cobertura_inexistente(operaciones, manana)))]) :-
+    sandbox(( retractall(cobertura_requerida(_, _, _)),
+              eliminar_cobertura(operaciones, manana) )).
+
+test(cobertura_error_no_modifica_base) :-
+    sandbox(( retractall(cobertura_requerida(_, _, _)),
+              establecer_cobertura(operaciones, manana, 1),
+              base_turnos(Antes),
+              catch(establecer_cobertura(operaciones, manana, 0), _, true),
+              base_turnos(Despues),
+              Antes == Despues )).
+
+% ---- CRUD de preferencias (D7) --------------------------------
+
+test(preferencias_vacias) :-
+    sandbox(( retractall(preferencia(_, _, _)),
+              preferencias_de(e12, []) )).
+
+test(alta_y_listado_preferencia) :-
+    sandbox(( retractall(preferencia(_, _, _)),
+              establecer_preferencia(e12, noche,  4),
+              establecer_preferencia(e12, manana, 2),
+              establecer_preferencia(e12, tarde,  -1),
+              preferencias_de(e12, [manana-2, tarde-(-1), noche-4]) )).
+
+test(preferencia_upsert) :-
+    sandbox(( retractall(preferencia(_, _, _)),
+              establecer_preferencia(e12, manana, 2),
+              establecer_preferencia(e12, manana, -3),
+              findall(P, preferencia(e12, manana, P), [-3]),
+              preferencias_de(e12, [manana-(-3)]) )).
+
+test(peso_preferencia_neutral) :-
+    sandbox(( retractall(preferencia(_, _, _)),
+              peso_preferencia(e12, manana, 0) )).
+
+test(preferencia_empleado_inexistente,
+     [throws(rrhh_error(empleado_inexistente(e99)))]) :-
+    sandbox(establecer_preferencia(e99, manana, 1)).
+
+test(preferencia_turno_inexistente,
+     [throws(rrhh_error(turno_inexistente(inexistente)))]) :-
+    sandbox(establecer_preferencia(e12, inexistente, 1)).
+
+test(preferencia_peso_demasiado_alto,
+     [throws(rrhh_error(peso_invalido(6)))]) :-
+    sandbox(establecer_preferencia(e12, manana, 6)).
+
+test(preferencia_peso_demasiado_bajo,
+     [throws(rrhh_error(peso_invalido(-6)))]) :-
+    sandbox(establecer_preferencia(e12, manana, -6)).
+
+test(preferencia_peso_no_entero,
+     [throws(rrhh_error(peso_invalido(1.5)))]) :-
+    sandbox(establecer_preferencia(e12, manana, 1.5)).
+
+test(baja_preferencia) :-
+    sandbox(( retractall(preferencia(_, _, _)),
+              establecer_preferencia(e12, manana, 2),
+              eliminar_preferencia(e12, manana),
+              preferencias_de(e12, []) )).
+
+test(baja_preferencia_inexistente,
+     [throws(rrhh_error(preferencia_inexistente(e12, manana)))]) :-
+    sandbox(( retractall(preferencia(_, _, _)),
+              eliminar_preferencia(e12, manana) )).
+
+test(preferencia_error_no_modifica_base) :-
+    sandbox(( retractall(preferencia(_, _, _)),
+              establecer_preferencia(e12, manana, 2),
+              base_turnos(Antes),
+              catch(establecer_preferencia(e12, manana, 9), _, true),
               base_turnos(Despues),
               Antes == Despues )).
 

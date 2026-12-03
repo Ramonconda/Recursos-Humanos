@@ -1,13 +1,14 @@
 :- encoding(utf8).
 %% persistencia.pl
-%% Guardado y carga del estado del sistema (Fases 1.4 y 4 del plan).
+%% Guardado y carga del estado del sistema (Fases 1.4, 4 y 5 del plan).
 %%
 %% El estado son los hechos dinámicos: cargo/4, depto/2, empleado/6, tarea/6,
-%% jefe_de/2, certificacion/3, ausencia/4, asignacion/3, disponibilidad/3 y
-%% requiere_cert/2. Se guarda como texto Prolog legible (un hecho por línea) en
-%% data/estado.pl. Los catálogos estáticos (prioridad_tarea/2, estado_tarea/1,
-%% tipo_ausencia/1, umbral_alerta_certificacion/1, turno/4 y dia_valido/1) no
-%% forman parte del estado guardado.
+%% jefe_de/2, certificacion/3, ausencia/4, asignacion/3, disponibilidad/3,
+%% requiere_cert/2, cobertura_requerida/3 y preferencia/3. Se guarda como texto
+%% Prolog legible (un hecho por línea) en data/estado.pl. Los catálogos
+%% estáticos (prioridad_tarea/2, estado_tarea/1, tipo_ausencia/1,
+%% umbral_alerta_certificacion/1, turno/4 y dia_valido/1) no forman parte del
+%% estado guardado.
 %%
 %% Flujo previsto:
 %%   - Al arrancar:  iniciar_base/0   (carga data/estado.pl si existe; si no,
@@ -29,10 +30,12 @@
 %%   (más los de validación de gestion.pl, p. ej. salario_invalido(S)).
 %%
 %% Compatibilidad: un archivo de la Fase 1 (sin jefe_de/2), de la Fase 2 (sin
-%% certificacion/3 ni ausencia/4) o de la Fase 3 (sin asignacion/3,
-%% disponibilidad/3 ni requiere_cert/2) carga sin error y deja vacíos los hechos
-%% que falten. La carga valida estructura y referencias, pero no vuelve a
-%% evaluar las restricciones de las asignaciones cargadas (D16).
+%% certificacion/3 ni ausencia/4), de la Fase 3 (sin asignacion/3,
+%% disponibilidad/3 ni requiere_cert/2) o de la Fase 4 (sin
+%% cobertura_requerida/3 ni preferencia/3) carga sin error y deja vacíos los
+%% hechos que falten. La carga valida estructura y referencias, pero no vuelve a
+%% evaluar las restricciones de las asignaciones cargadas (D16). Al cargar se
+%% reemplaza toda la base, incluido el seed de cobertura y preferencias.
 %%
 %% Depende de gestion.pl (validaciones y error_rrhh/1): cargar después de él.
 
@@ -57,6 +60,8 @@ predicado_persistente(ausencia/4).
 predicado_persistente(asignacion/3).
 predicado_persistente(disponibilidad/3).
 predicado_persistente(requiere_cert/2).
+predicado_persistente(cobertura_requerida/3).
+predicado_persistente(preferencia/3).
 
 % ===============================================================
 % Ruta del archivo de estado
@@ -228,6 +233,14 @@ validar_registro(requiere_cert(tarea(Id), Cert)) :-
     asegurar(texto_valido(Cert),                    nombre_invalido(Cert)).
 validar_registro(requiere_cert(Objetivo, _)) :-
     error_rrhh(objetivo_invalido(Objetivo)).
+validar_registro(cobertura_requerida(Depto, Turno, Min)) :-
+    asegurar(texto_valido(Depto),                   nombre_invalido(Depto)),
+    asegurar((atom(Turno), turno(Turno, _, _, _)),  turno_inexistente(Turno)),
+    asegurar((integer(Min), Min >= 1),              cobertura_invalida(Min)).
+validar_registro(preferencia(Empleado, Turno, Peso)) :-
+    asegurar(texto_valido(Empleado),                id_invalido(Empleado)),
+    asegurar((atom(Turno), turno(Turno, _, _, _)),  turno_inexistente(Turno)),
+    asegurar((integer(Peso), Peso >= -5, Peso =< 5), peso_invalido(Peso)).
 
 %% clave_de(+Hecho, -Clave): clave natural de cada hecho persistente.
 %% La mayoria usa solo el primer argumento; certificaciones, ausencias,
@@ -242,6 +255,8 @@ clave_de(ausencia(Empleado, _, Inicio, _),    Empleado-Inicio).
 clave_de(asignacion(Empleado, Fecha, _),      Empleado-Fecha).
 clave_de(disponibilidad(Empleado, Dia, Turno), Empleado-Dia-Turno).
 clave_de(requiere_cert(Objetivo, Cert),       Objetivo-Cert).
+clave_de(cobertura_requerida(Depto, Turno, _), Depto-Turno).
+clave_de(preferencia(Empleado, Turno, _),     Empleado-Turno).
 
 %% claves_unicas(+Registros): la clave natural no puede repetirse.
 claves_unicas(Registros) :-
@@ -255,10 +270,11 @@ claves_unicas(Registros) :-
 %% Integridad referencial y, para jefe_de/2, también nivel e inexistencia de
 %% ciclos. Los ciclos se comprueban antes que el nivel para dar un diagnóstico
 %% más específico (un ciclo siempre acaba violando el nivel). Certificaciones,
-%% ausencias, asignaciones y disponibilidad deben referir empleados de la lista
-%% cargada; los requisitos sobre tarea(Id) deben referir una tarea cargada. Un
-%% mismo empleado no puede tener ausencias solapadas. Todo se valida sobre las
-%% listas candidatas, nunca sobre la base actual.
+%% ausencias, asignaciones, disponibilidad y preferencias deben referir
+%% empleados de la lista cargada; los requisitos sobre tarea(Id) deben referir
+%% una tarea cargada y cada cobertura, un departamento cargado. Un mismo
+%% empleado no puede tener ausencias solapadas. Todo se valida sobre las listas
+%% candidatas, nunca sobre la base actual.
 validar_referencias(Base) :-
     hechos_de(cargo/4, Base, Cargos),
     hechos_de(depto/2, Base, Deptos),
@@ -270,6 +286,8 @@ validar_referencias(Base) :-
     hechos_de(asignacion/3, Base, Asignaciones),
     hechos_de(disponibilidad/3, Base, Disponibilidades),
     hechos_de(requiere_cert/2, Base, Requisitos),
+    hechos_de(cobertura_requerida/3, Base, Coberturas),
+    hechos_de(preferencia/3, Base, Preferencias),
     forall(member(empleado(Id, _, Cargo, Depto, _, _), Empleados),
            (   (   member(cargo(Cargo, _, _, _), Cargos)
                ->  true
@@ -330,6 +348,18 @@ validar_referencias(Base) :-
            (   member(tarea(Id, _, _, _, _, _), Tareas)
            ->  true
            ;   error_rrhh(referencia_rota(requiere_cert(tarea(Id)), tarea(Id)))
+           )),
+    forall(member(cobertura_requerida(Depto, _, _), Coberturas),
+           (   member(depto(Depto, _), Deptos)
+           ->  true
+           ;   error_rrhh(referencia_rota(cobertura_requerida(Depto),
+                                          depto(Depto)))
+           )),
+    forall(member(preferencia(Empleado, _, _), Preferencias),
+           (   member(empleado(Empleado, _, _, _, _, _), Empleados)
+           ->  true
+           ;   error_rrhh(referencia_rota(preferencia(Empleado),
+                                          empleado(Empleado)))
            )),
     sin_solapamientos(Ausencias).
 
