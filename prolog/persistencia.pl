@@ -1,14 +1,15 @@
 :- encoding(utf8).
 %% persistencia.pl
-%% Guardado y carga del estado del sistema (Fases 1.4, 4 y 5 del plan).
+%% Guardado y carga del estado del sistema (Fases 1.4 y 4 a 6 del plan).
 %%
 %% El estado son los hechos dinámicos: cargo/4, depto/2, empleado/6, tarea/6,
 %% jefe_de/2, certificacion/3, ausencia/4, asignacion/3, disponibilidad/3,
-%% requiere_cert/2, cobertura_requerida/3 y preferencia/3. Se guarda como texto
-%% Prolog legible (un hecho por línea) en data/estado.pl. Los catálogos
-%% estáticos (prioridad_tarea/2, estado_tarea/1, tipo_ausencia/1,
-%% umbral_alerta_certificacion/1, turno/4 y dia_valido/1) no forman parte del
-%% estado guardado.
+%% requiere_cert/2, cobertura_requerida/3, preferencia/3 y puntuacion/3. Se
+%% guarda como texto Prolog legible (un hecho por línea) en data/estado.pl. Los
+%% catálogos estáticos (prioridad_tarea/2, estado_tarea/1, tipo_ausencia/1,
+%% umbral_alerta_certificacion/1, turno/4 y dia_valido/1) y los parámetros de
+%% desempeño (parametro_desempeno/2, D12) no forman parte del estado guardado:
+%% los parámetros vuelven a sus valores por defecto al reiniciar.
 %%
 %% Flujo previsto:
 %%   - Al arrancar:  iniciar_base/0   (carga data/estado.pl si existe; si no,
@@ -31,13 +32,15 @@
 %%
 %% Compatibilidad: un archivo de la Fase 1 (sin jefe_de/2), de la Fase 2 (sin
 %% certificacion/3 ni ausencia/4), de la Fase 3 (sin asignacion/3,
-%% disponibilidad/3 ni requiere_cert/2) o de la Fase 4 (sin
-%% cobertura_requerida/3 ni preferencia/3) carga sin error y deja vacíos los
-%% hechos que falten. La carga valida estructura y referencias, pero no vuelve a
-%% evaluar las restricciones de las asignaciones cargadas (D16). Al cargar se
-%% reemplaza toda la base, incluido el seed de cobertura y preferencias.
+%% disponibilidad/3 ni requiere_cert/2), de la Fase 4 (sin
+%% cobertura_requerida/3 ni preferencia/3) o de la Fase 5 (sin puntuacion/3)
+%% carga sin error y deja vacíos los hechos que falten. La carga valida
+%% estructura y referencias, pero no vuelve a evaluar las restricciones de las
+%% asignaciones cargadas (D16). Al cargar se reemplaza toda la base, incluidos
+%% el seed de cobertura, preferencias y puntuaciones.
 %%
-%% Depende de gestion.pl (validaciones y error_rrhh/1): cargar después de él.
+%% Depende de gestion.pl (validaciones y error_rrhh/1) y de reglas/desempeno.pl
+%% (periodo_valido/1): cargar después de ellos.
 
 :- dynamic ruta_personalizada/1, ruta_estado_defecto/1.
 
@@ -62,6 +65,7 @@ predicado_persistente(disponibilidad/3).
 predicado_persistente(requiere_cert/2).
 predicado_persistente(cobertura_requerida/3).
 predicado_persistente(preferencia/3).
+predicado_persistente(puntuacion/3).
 
 % ===============================================================
 % Ruta del archivo de estado
@@ -241,6 +245,10 @@ validar_registro(preferencia(Empleado, Turno, Peso)) :-
     asegurar(texto_valido(Empleado),                id_invalido(Empleado)),
     asegurar((atom(Turno), turno(Turno, _, _, _)),  turno_inexistente(Turno)),
     asegurar((integer(Peso), Peso >= -5, Peso =< 5), peso_invalido(Peso)).
+validar_registro(puntuacion(Empleado, Periodo, Valor)) :-
+    asegurar(texto_valido(Empleado),                id_invalido(Empleado)),
+    asegurar(periodo_valido(Periodo),               periodo_invalido(Periodo)),
+    asegurar((number(Valor), Valor >= 0, Valor =< 100), valor_invalido(Valor)).
 
 %% clave_de(+Hecho, -Clave): clave natural de cada hecho persistente.
 %% La mayoria usa solo el primer argumento; certificaciones, ausencias,
@@ -257,6 +265,7 @@ clave_de(disponibilidad(Empleado, Dia, Turno), Empleado-Dia-Turno).
 clave_de(requiere_cert(Objetivo, Cert),       Objetivo-Cert).
 clave_de(cobertura_requerida(Depto, Turno, _), Depto-Turno).
 clave_de(preferencia(Empleado, Turno, _),     Empleado-Turno).
+clave_de(puntuacion(Empleado, Periodo, _),    Empleado-Periodo).
 
 %% claves_unicas(+Registros): la clave natural no puede repetirse.
 claves_unicas(Registros) :-
@@ -270,9 +279,9 @@ claves_unicas(Registros) :-
 %% Integridad referencial y, para jefe_de/2, también nivel e inexistencia de
 %% ciclos. Los ciclos se comprueban antes que el nivel para dar un diagnóstico
 %% más específico (un ciclo siempre acaba violando el nivel). Certificaciones,
-%% ausencias, asignaciones, disponibilidad y preferencias deben referir
-%% empleados de la lista cargada; los requisitos sobre tarea(Id) deben referir
-%% una tarea cargada y cada cobertura, un departamento cargado. Un mismo
+%% ausencias, asignaciones, disponibilidad, preferencias y puntuaciones deben
+%% referir empleados de la lista cargada; los requisitos sobre tarea(Id) deben
+%% referir una tarea cargada y cada cobertura, un departamento cargado. Un mismo
 %% empleado no puede tener ausencias solapadas. Todo se valida sobre las listas
 %% candidatas, nunca sobre la base actual.
 validar_referencias(Base) :-
@@ -288,6 +297,7 @@ validar_referencias(Base) :-
     hechos_de(requiere_cert/2, Base, Requisitos),
     hechos_de(cobertura_requerida/3, Base, Coberturas),
     hechos_de(preferencia/3, Base, Preferencias),
+    hechos_de(puntuacion/3, Base, Puntuaciones),
     forall(member(empleado(Id, _, Cargo, Depto, _, _), Empleados),
            (   (   member(cargo(Cargo, _, _, _), Cargos)
                ->  true
@@ -359,6 +369,12 @@ validar_referencias(Base) :-
            (   member(empleado(Empleado, _, _, _, _, _), Empleados)
            ->  true
            ;   error_rrhh(referencia_rota(preferencia(Empleado),
+                                          empleado(Empleado)))
+           )),
+    forall(member(puntuacion(Empleado, _, _), Puntuaciones),
+           (   member(empleado(Empleado, _, _, _, _, _), Empleados)
+           ->  true
+           ;   error_rrhh(referencia_rota(puntuacion(Empleado),
                                           empleado(Empleado)))
            )),
     sin_solapamientos(Ausencias).
