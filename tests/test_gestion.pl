@@ -45,6 +45,13 @@ test(error_no_modifica_la_base) :-
 test(eliminar_ok) :-
     sandbox(( eliminar_empleado(e12), \+ empleado(e12, _, _, _, _, _) )).
 
+% La cascada de la Fase 6 borra tambien las puntuaciones de desempeno.
+test(eliminar_limpia_puntuaciones) :-
+    sandbox(( registrar_puntuacion(e12, periodo(2026, 7), 90),
+              registrar_puntuacion(e12, periodo(2026, 8), 91),
+              eliminar_empleado(e12),
+              \+ puntuacion(e12, _, _) )).
+
 test(eliminar_inexistente, [throws(rrhh_error(empleado_inexistente(e77)))]) :-
     sandbox(eliminar_empleado(e77)).
 

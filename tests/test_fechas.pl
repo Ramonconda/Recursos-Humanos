@@ -81,4 +81,29 @@ test(inicio_semana_dia_intermedio) :-
 test(inicio_semana_cruce_de_anio) :-
     inicio_semana(date(2027, 1, 1), date(2026, 12, 28)).
 
+% ---- meses_entre/3 (Fase 6) ------------------------------------
+test(meses_entre_exactamente_12) :-
+    meses_entre(date(2025, 12, 1), date(2026, 12, 1), 12).
+
+test(meses_entre_11_meses_y_30_dias) :-
+    meses_entre(date(2025, 12, 1), date(2026, 11, 30), 11).
+
+test(meses_entre_fin_de_mes_bisiesto) :-
+    meses_entre(date(2024, 1, 31), date(2024, 2, 29), 0).
+
+test(meses_entre_fin_de_mes_no_bisiesto) :-
+    meses_entre(date(2025, 1, 31), date(2025, 2, 28), 0).
+
+test(meses_entre_cruce_de_anio) :-
+    meses_entre(date(2025, 11, 15), date(2026, 1, 14), 1).
+
+test(meses_entre_hasta_anterior) :-
+    meses_entre(date(2026, 3, 1), date(2026, 1, 1), -2).
+
+test(meses_entre_mismo_dia) :-
+    meses_entre(date(2026, 6, 15), date(2026, 6, 15), 0).
+
+test(meses_entre_dia_anterior_resta_un_mes) :-
+    meses_entre(date(2026, 6, 15), date(2026, 7, 14), 0).
+
 :- end_tests(fechas).
