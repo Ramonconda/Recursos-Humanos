@@ -1,10 +1,18 @@
 :- encoding(utf8).
 %% fechas.pl (reglas)
-%% Aritmetica de fechas compartida por las reglas de negocio (Fases 3 y 4).
+%% Aritmetica de fechas compartida por las reglas de negocio (Fases 3 a 6).
 %%
 %% dias_entre(+Desde, +Hasta, -Dias)
 %%   Dias enteros con signo: Hasta - Desde. Mismo dia = 0, Hasta anterior a
 %%   Desde produce un numero negativo.
+%%
+%% meses_entre(+Desde, +Hasta, -Meses)
+%%   Meses COMPLETOS entre dos fechas: (AnioH-AnioD)*12 + (MesH-MesD),
+%%   restando 1 si el dia de Hasta es menor que el de Desde. Negativo si Hasta
+%%   es anterior a Desde. Ejemplos:
+%%     2025-12-01 -> 2026-12-01 = 12
+%%     2025-12-01 -> 2026-11-30 = 11
+%%     2024-01-31 -> 2024-02-29 = 0
 %%
 %% sumar_dias(+Fecha, +N, -Nueva)
 %%   Desplaza N dias (entero con signo), cruzando mes y anio, con bisiestos
@@ -41,6 +49,21 @@ dias_entre(Desde, Hasta, Dias) :-
 %% Medianoche UTC de la fecha; 'UTC' evita el desfase por horario de verano.
 fecha_a_stamp(date(A, M, D), Segundos) :-
     date_time_stamp(date(A, M, D, 0, 0, 0, 0, 'UTC', -), Segundos).
+
+% ===============================================================
+% Diferencia en meses completos (Fase 6)
+% ===============================================================
+
+%% meses_entre(+Desde, +Hasta, -Meses)
+%% Meses completos (D10): se cuenta un mes solo cuando se ha alcanzado el
+%% mismo dia del mes de referencia. No valida las fechas: el llamador debe
+%% haberlas validado con fecha_valida/1 (mismo criterio que dias_entre/3).
+meses_entre(date(A1, M1, D1), date(A2, M2, D2), Meses) :-
+    Brutos is (A2 - A1) * 12 + (M2 - M1),
+    (   D2 < D1
+    ->  Meses is Brutos - 1
+    ;   Meses = Brutos
+    ).
 
 % ===============================================================
 % Desplazamiento y semana
