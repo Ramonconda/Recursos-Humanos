@@ -24,7 +24,7 @@ borrar_dir(Dir) :-
 ruta_en(Dir, Nombre, Ruta) :- directory_file_path(Dir, Nombre, Ruta).
 
 base_actual(base(Cs, Ds, Es, Ts, Js, Certs, Auses, Asigs, Disp, Reqs,
-                 Covs, Prefs)) :-
+                 Covs, Prefs, Puns)) :-
     findall(cargo(A, B, C, D),          cargo(A, B, C, D),          Cs),
     findall(depto(A, B),                depto(A, B),                Ds),
     findall(empleado(A, B, C, D, E, F), empleado(A, B, C, D, E, F), Es),
@@ -36,7 +36,8 @@ base_actual(base(Cs, Ds, Es, Ts, Js, Certs, Auses, Asigs, Disp, Reqs,
     findall(disponibilidad(A, B, C),    disponibilidad(A, B, C),    Disp),
     findall(requiere_cert(A, B),        requiere_cert(A, B),        Reqs),
     findall(cobertura_requerida(A, B, C), cobertura_requerida(A, B, C), Covs),
-    findall(preferencia(A, B, C),       preferencia(A, B, C),       Prefs).
+    findall(preferencia(A, B, C),       preferencia(A, B, C),       Prefs),
+    findall(puntuacion(A, B, C),        puntuacion(A, B, C),        Puns).
 
 vaciar_base :-
     retractall(cargo(_, _, _, _)), retractall(depto(_, _)),
@@ -46,7 +47,8 @@ vaciar_base :-
     retractall(asignacion(_, _, _)), retractall(disponibilidad(_, _, _)),
     retractall(requiere_cert(_, _)),
     retractall(cobertura_requerida(_, _, _)),
-    retractall(preferencia(_, _, _)).
+    retractall(preferencia(_, _, _)),
+    retractall(puntuacion(_, _, _)).
 
 escribir_texto(Ruta, Texto) :-
     setup_call_cleanup(open(Ruta, write, S, [encoding(utf8)]), write(S, Texto), close(S)).
@@ -117,6 +119,21 @@ sin_fase5([T|Ts], R) :-
     ;   R = [T|R1]
     ),
     sin_fase5(Ts, R1).
+
+%% guardar_sin_fase6(+Origen, +Destino): copia un estado eliminando
+%% puntuacion/3, simulando un archivo guardado en la Fase 5.
+guardar_sin_fase6(Origen, Destino) :-
+    leer_terminos(Origen, Terminos),
+    sin_fase6(Terminos, SinFase6),
+    escribir_terminos(Destino, SinFase6).
+
+sin_fase6([], []).
+sin_fase6([T|Ts], R) :-
+    (   T = puntuacion(_, _, _)
+    ->  R = R1
+    ;   R = [T|R1]
+    ),
+    sin_fase6(Ts, R1).
 
 escribir_terminos(Ruta, Terminos) :-
     setup_call_cleanup(open(Ruta, write, S, [encoding(utf8)]),
@@ -343,6 +360,54 @@ t_preferencia_peso_invalido(Dir) :-
               anexar_texto(R, "preferencia(e12, tarde, 9).\n"),
               rechaza_sin_cambios(R, rrhh_error(peso_invalido(9))) )).
 
+%% Las puntuaciones de desempeno se conservan tras guardar y cargar.
+t_fase6_persiste(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R),
+              registrar_puntuacion(e12, periodo(2026, 12), 95),
+              modificar_puntuacion(e12, periodo(2026, 11), 93),
+              guardar_base(R), vaciar_base, cargar_base(R),
+              puntuacion(e12, periodo(2026, 12), 95),
+              puntuacion(e12, periodo(2026, 11), 93) )).
+
+%% Un archivo de la Fase 5 (sin puntuaciones) carga sin error y deja la tabla
+%% vacia.
+t_fase5_sin_fase6(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), ruta_en(Dir, 'fase5.pl', R1),
+              guardar_base(R), guardar_sin_fase6(R, R1),
+              vaciar_base, cargar_base(R1),
+              \+ puntuacion(_, _, _),
+              empleado(e01, _, _, _, _, _) )).
+
+t_puntuacion_referencia_rota(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "puntuacion(e98, periodo(2026,1), 80).\n"),
+              rechaza_sin_cambios(R, rrhh_error(referencia_rota(_, _))) )).
+
+t_puntuacion_clave_duplicada(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "puntuacion(e01, periodo(2026,7), 80).\n"),
+              rechaza_sin_cambios(R,
+                  rrhh_error(clave_duplicada(e01-periodo(2026, 7)))) )).
+
+t_puntuacion_periodo_invalido(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "puntuacion(e01, periodo(2026,13), 80).\n"),
+              rechaza_sin_cambios(R,
+                  rrhh_error(periodo_invalido(periodo(2026, 13)))) )).
+
+t_puntuacion_valor_invalido(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "puntuacion(e01, periodo(2026,1), 101).\n"),
+              rechaza_sin_cambios(R, rrhh_error(valor_invalido(101))) )).
+
+%% Los parametros de desempeno no forman parte del estado guardado (D12).
+t_parametros_no_se_persisten(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R),
+              establecer_parametro(ventana, 4),
+              guardar_base(R),
+              leer_terminos(R, Terminos),
+              \+ memberchk(parametro_desempeno(_, _), Terminos) )).
+
 
 t_fase4_no_reevalua_restricciones(Dir) :-
     sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
@@ -478,6 +543,9 @@ test(asignaciones_disponibilidad_y_requisitos_persisten) :-
 test(archivo_fase3_sin_fase4_carga)               :- con_dir_temporal(t_fase3_sin_fase4).
 test(cobertura_y_preferencias_persisten)          :- con_dir_temporal(t_fase5_persiste).
 test(archivo_fase4_sin_fase5_carga)               :- con_dir_temporal(t_fase4_sin_fase5).
+test(puntuaciones_persisten)                      :- con_dir_temporal(t_fase6_persiste).
+test(archivo_fase5_sin_fase6_carga)               :- con_dir_temporal(t_fase5_sin_fase6).
+test(parametros_no_se_persisten)                  :- con_dir_temporal(t_parametros_no_se_persisten).
 test(carga_no_reevalua_restricciones)             :- con_dir_temporal(t_fase4_no_reevalua_restricciones).
 
 :- end_tests(persistencia).
@@ -515,5 +583,9 @@ test(cobertura_clave_duplicada_se_rechaza)        :- con_dir_temporal(t_cobertur
 test(preferencia_clave_duplicada_se_rechaza)      :- con_dir_temporal(t_preferencia_clave_duplicada).
 test(cobertura_min_invalido_se_rechaza)           :- con_dir_temporal(t_cobertura_min_invalido).
 test(preferencia_peso_invalido_se_rechaza)        :- con_dir_temporal(t_preferencia_peso_invalido).
+test(puntuacion_referencia_rota_se_rechaza)       :- con_dir_temporal(t_puntuacion_referencia_rota).
+test(puntuacion_clave_duplicada_se_rechaza)       :- con_dir_temporal(t_puntuacion_clave_duplicada).
+test(puntuacion_periodo_invalido_se_rechaza)      :- con_dir_temporal(t_puntuacion_periodo_invalido).
+test(puntuacion_valor_invalido_se_rechaza)        :- con_dir_temporal(t_puntuacion_valor_invalido).
 
 :- end_tests(carga_segura).

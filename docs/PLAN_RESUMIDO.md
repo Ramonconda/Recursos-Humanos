@@ -154,10 +154,34 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 > - Cada hallazgo tiene prueba de regresión; sin el parche, 5 de ellas fallan.
 
 ### Fase 6: Evaluación de desempeño
-1. Reglas de clasificación (umbrales configurables como hechos).
-2. Detección de tendencias en los últimos N períodos (recursión sobre listas).
-3. Recomendaciones: capacitación, ascenso, plan de mejora, bonificación.
-4. Pruebas con casos límite.
+- [x] 1. Hechos y CRUD de `puntuacion/3` (clave `Empleado-Periodo`) y parámetros configurables `parametro_desempeno/2`, con seed de julio a noviembre de 2026.
+- [x] 2. `meses_entre/3` (meses completos) en `reglas/fechas.pl`.
+- [x] 3. `promedio_ventana/2`, `pendiente_ventana/2` y `tendencia/2,3` con ventana de las últimas N puntuaciones registradas y aritmética exacta.
+- [x] 4. `clasificacion_base/2` (alto, estable, en riesgo), `candidato_a_ascenso/2`, `clasificacion/3` y `empleados_con_clase/3`.
+- [x] 5. `recomendacion/3`, `recomendaciones/3` y `evaluacion/3` derivados de los mismos predicados base.
+- [x] 6. Cascada en `eliminar_empleado/1`, persistencia de puntuaciones, pruebas de límites y aceptación del seed.
+
+> **Decisiones y estado (Fase 6):** se adoptan D1–D15 del plan. El período es
+> `periodo(Anio, Mes)` (orden estándar cronológico), el valor está en `[0, 100]` y la
+> ventana son las últimas N puntuaciones **registradas** (no meses naturales). Los
+> promedios y pendientes se calculan con racionales (`rationalize/1` + `rdiv`) y solo
+> se convierten a flotante al devolverlos, de modo que los límites 85, 60, ±2 son
+> exactos. Candidato a ascenso exige clase alta, tendencia no decreciente, ventana
+> completa, 12 meses de antigüedad y un cargo de nivel superior; el cargo máximo
+> (hoy `gerente`) nunca asciende. Las recomendaciones son términos planos ordenados
+> por tipo y las de certificaciones son independientes de los datos de desempeño.
+> Los parámetros **no se persisten** (D12) y no se valida el período contra la fecha
+> de ingreso (D13).
+>
+> **Pruebas:** `tests/test_desempeno.pl` (83), 8 de `meses_entre/3`, 1 de cascada y
+> 7 de persistencia. La suite completa queda en **514 pruebas** en verde.
+>
+> **Limitaciones conocidas (Fase 6):** al cargar un `data/estado.pl` antiguo se
+> reemplaza toda la base persistente y `puntuacion/3` queda vacía (no se recupera el
+> seed); los parámetros vuelven a sus valores por defecto al reiniciar. No se
+> restringe quién registra una puntuación (evaluador = superior jerárquico): queda
+> anotado como mejora futura. Las salidas `evaluacion/3` y `promedio_ventana/2` son
+> las firmas estables para las Fases 7 y 9.
 
 ### Fase 7: Asignación inteligente de tareas
 1. Puntaje = f(habilidad, carga actual, desempeño) con pesos configurables.

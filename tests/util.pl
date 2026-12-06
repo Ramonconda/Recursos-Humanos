@@ -9,7 +9,8 @@
 %% La foto incluye todos los hechos dinamicos que las pruebas pueden modificar:
 %% cargos, departamentos, empleados, tareas, jerarquia, certificaciones,
 %% ausencias, asignaciones, disponibilidad, requisitos de certificacion,
-%% cobertura requerida, preferencias y el umbral de alerta de certificaciones.
+%% cobertura requerida, preferencias, el umbral de alerta de certificaciones,
+%% las puntuaciones de desempeno y sus parametros configurables (Fase 6).
 
 guardar_estado :-
     findall(cargo(A, B, C, D),            cargo(A, B, C, D),            Cs),
@@ -25,14 +26,16 @@ guardar_estado :-
     findall(cobertura_requerida(A, B, C), cobertura_requerida(A, B, C), Covs),
     findall(preferencia(A, B, C),         preferencia(A, B, C),         Prefs),
     findall(umbral_alerta_certificacion(A), umbral_alerta_certificacion(A), Us),
+    findall(puntuacion(A, B, C),          puntuacion(A, B, C),          Puns),
+    findall(parametro_desempeno(A, B),    parametro_desempeno(A, B),    Params),
     nb_setval(snapshot_rrhh,
               snap(Cs, Ds, Es, Ts, Js, Certs, Auses, Asigs, Disp, Reqs,
-                   Covs, Prefs, Us)).
+                   Covs, Prefs, Us, Puns, Params)).
 
 restaurar_estado :-
     nb_getval(snapshot_rrhh,
               snap(Cs, Ds, Es, Ts, Js, Certs, Auses, Asigs, Disp, Reqs,
-                   Covs, Prefs, Us)),
+                   Covs, Prefs, Us, Puns, Params)),
     retractall(cargo(_, _, _, _)),
     retractall(depto(_, _)),
     retractall(empleado(_, _, _, _, _, _)),
@@ -46,13 +49,16 @@ restaurar_estado :-
     retractall(cobertura_requerida(_, _, _)),
     retractall(preferencia(_, _, _)),
     retractall(umbral_alerta_certificacion(_)),
+    retractall(puntuacion(_, _, _)),
+    retractall(parametro_desempeno(_, _)),
     maplist(assertz, Cs), maplist(assertz, Ds),
     maplist(assertz, Es), maplist(assertz, Ts),
     maplist(assertz, Js), maplist(assertz, Certs),
     maplist(assertz, Auses), maplist(assertz, Asigs),
     maplist(assertz, Disp), maplist(assertz, Reqs),
     maplist(assertz, Covs), maplist(assertz, Prefs),
-    maplist(assertz, Us).
+    maplist(assertz, Us), maplist(assertz, Puns),
+    maplist(assertz, Params).
 
 sandbox(Goal) :-
     setup_call_cleanup(guardar_estado, once(Goal), restaurar_estado).
