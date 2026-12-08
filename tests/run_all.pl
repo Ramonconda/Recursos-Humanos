@@ -17,3 +17,4 @@
 :- ensure_loaded(test_planificador_clp).
 :- ensure_loaded(test_desempeno).
 :- ensure_loaded(test_asignacion_tareas).
+:- ensure_loaded(test_metricas).
