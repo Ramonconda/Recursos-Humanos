@@ -52,6 +52,14 @@ test(eliminar_limpia_puntuaciones) :-
               eliminar_empleado(e12),
               \+ puntuacion(e12, _, _) )).
 
+% La cascada de la Fase 7 borra tambien habilidades y asignaciones de tarea.
+test(eliminar_limpia_habilidades_y_asignaciones) :-
+    sandbox(( establecer_habilidad(e12, mantenimiento_preventivo, 3),
+              asignar_tarea(t01, e12, date(2026, 12, 1)),
+              eliminar_empleado(e12),
+              \+ habilidad(e12, _, _),
+              \+ asignacion_tarea(_, e12) )).
+
 test(eliminar_inexistente, [throws(rrhh_error(empleado_inexistente(e77)))]) :-
     sandbox(eliminar_empleado(e77)).
 
@@ -135,6 +143,16 @@ test(eliminar_limpia_requisitos_cert) :-
               eliminar_tarea(t01),
               \+ tarea(t01, _, _, _, _, _),
               \+ requiere_cert(tarea(t01), _) )).
+
+% La cascada de la Fase 7 tambien borra la asignacion de tarea.
+test(eliminar_limpia_asignacion_tarea) :-
+    sandbox(( agregar_tarea(t99, 'Temporal', mantenimiento_preventivo, 1.0, baja),
+              asignar_tarea(t99, e03, date(2026, 12, 1)),
+              agregar_requisito_cert(tarea(t99), 'Certificado X'),
+              eliminar_tarea(t99),
+              \+ tarea(t99, _, _, _, _, _),
+              \+ asignacion_tarea(t99, _),
+              \+ requiere_cert(tarea(t99), _) )).
 
 test(modificar_estado) :-
     sandbox(( modificar_tarea(t01, estado, en_progreso),

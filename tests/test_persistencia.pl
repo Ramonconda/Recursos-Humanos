@@ -24,7 +24,7 @@ borrar_dir(Dir) :-
 ruta_en(Dir, Nombre, Ruta) :- directory_file_path(Dir, Nombre, Ruta).
 
 base_actual(base(Cs, Ds, Es, Ts, Js, Certs, Auses, Asigs, Disp, Reqs,
-                 Covs, Prefs, Puns)) :-
+                 Covs, Prefs, Puns, Habilidades, AsigsTarea)) :-
     findall(cargo(A, B, C, D),          cargo(A, B, C, D),          Cs),
     findall(depto(A, B),                depto(A, B),                Ds),
     findall(empleado(A, B, C, D, E, F), empleado(A, B, C, D, E, F), Es),
@@ -37,7 +37,9 @@ base_actual(base(Cs, Ds, Es, Ts, Js, Certs, Auses, Asigs, Disp, Reqs,
     findall(requiere_cert(A, B),        requiere_cert(A, B),        Reqs),
     findall(cobertura_requerida(A, B, C), cobertura_requerida(A, B, C), Covs),
     findall(preferencia(A, B, C),       preferencia(A, B, C),       Prefs),
-    findall(puntuacion(A, B, C),        puntuacion(A, B, C),        Puns).
+    findall(puntuacion(A, B, C),        puntuacion(A, B, C),        Puns),
+    findall(habilidad(A, B, C),         habilidad(A, B, C),         Habilidades),
+    findall(asignacion_tarea(A, B),     asignacion_tarea(A, B),     AsigsTarea).
 
 vaciar_base :-
     retractall(cargo(_, _, _, _)), retractall(depto(_, _)),
@@ -48,7 +50,9 @@ vaciar_base :-
     retractall(requiere_cert(_, _)),
     retractall(cobertura_requerida(_, _, _)),
     retractall(preferencia(_, _, _)),
-    retractall(puntuacion(_, _, _)).
+    retractall(puntuacion(_, _, _)),
+    retractall(habilidad(_, _, _)),
+    retractall(asignacion_tarea(_, _)).
 
 escribir_texto(Ruta, Texto) :-
     setup_call_cleanup(open(Ruta, write, S, [encoding(utf8)]), write(S, Texto), close(S)).
@@ -134,6 +138,22 @@ sin_fase6([T|Ts], R) :-
     ;   R = [T|R1]
     ),
     sin_fase6(Ts, R1).
+
+%% guardar_sin_fase7(+Origen, +Destino): copia un estado eliminando
+%% habilidad/3 y asignacion_tarea/2, simulando un archivo de la Fase 6.
+guardar_sin_fase7(Origen, Destino) :-
+    leer_terminos(Origen, Terminos),
+    sin_fase7(Terminos, SinFase7),
+    escribir_terminos(Destino, SinFase7).
+
+sin_fase7([], []).
+sin_fase7([T|Ts], R) :-
+    (   ( T = habilidad(_, _, _)
+        ; T = asignacion_tarea(_, _) )
+    ->  R = R1
+    ;   R = [T|R1]
+    ),
+    sin_fase7(Ts, R1).
 
 escribir_terminos(Ruta, Terminos) :-
     setup_call_cleanup(open(Ruta, write, S, [encoding(utf8)]),
@@ -388,6 +408,64 @@ t_fase5_sin_fase6(Dir) :-
               \+ puntuacion(_, _, _),
               empleado(e01, _, _, _, _, _) )).
 
+%% Habilidades y asignaciones de tarea se conservan tras guardar y cargar.
+t_fase7_persiste(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R),
+              establecer_habilidad(e12, soldadura, 1),
+              asignar_tarea(t01, e03, date(2026, 12, 1)),
+              guardar_base(R), vaciar_base, cargar_base(R),
+              habilidad(e12, soldadura, 1),
+              asignacion_tarea(t01, e03) )).
+
+%% Un archivo de la Fase 6 (sin habilidades ni asignaciones de tarea) carga sin
+%% error y deja esas tablas vacias.
+t_fase6_sin_fase7(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), ruta_en(Dir, 'fase6.pl', R1),
+              guardar_base(R), guardar_sin_fase7(R, R1),
+              vaciar_base, cargar_base(R1),
+              \+ habilidad(_, _, _),
+              \+ asignacion_tarea(_, _),
+              empleado(e01, _, _, _, _, _) )).
+
+%% Los parametros de asignacion no forman parte del estado guardado (D6).
+t_parametros_asignacion_no_se_persisten(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R),
+              establecer_parametro_asignacion(peso_habilidad, 70),
+              guardar_base(R),
+              leer_terminos(R, Terminos),
+              \+ memberchk(parametro_asignacion(_, _), Terminos) )).
+
+t_habilidad_referencia_rota(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "habilidad(e98, soldadura, 3).\n"),
+              rechaza_sin_cambios(R, rrhh_error(referencia_rota(_, _))) )).
+
+t_asignacion_tarea_empleado_roto(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "asignacion_tarea(t01, e98).\n"),
+              rechaza_sin_cambios(R, rrhh_error(referencia_rota(_, _))) )).
+
+t_asignacion_tarea_tarea_rota(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "asignacion_tarea(t99, e01).\n"),
+              rechaza_sin_cambios(R, rrhh_error(referencia_rota(_, _))) )).
+
+t_habilidad_clave_duplicada(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "habilidad(e03, mantenimiento_preventivo, 4).\n"),
+              rechaza_sin_cambios(R,
+                  rrhh_error(clave_duplicada(e03-mantenimiento_preventivo))) )).
+
+t_asignacion_tarea_clave_duplicada(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "asignacion_tarea(t02, e03).\n"),
+              rechaza_sin_cambios(R, rrhh_error(clave_duplicada(t02))) )).
+
+t_habilidad_nivel_invalido(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
+              anexar_texto(R, "habilidad(e01, soldadura, 6).\n"),
+              rechaza_sin_cambios(R, rrhh_error(nivel_invalido(6))) )).
+
 t_puntuacion_referencia_rota(Dir) :-
     sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
               anexar_texto(R, "puntuacion(e98, periodo(2026,1), 80).\n"),
@@ -556,6 +634,9 @@ test(archivo_fase4_sin_fase5_carga)               :- con_dir_temporal(t_fase4_si
 test(puntuaciones_persisten)                      :- con_dir_temporal(t_fase6_persiste).
 test(archivo_fase5_sin_fase6_carga)               :- con_dir_temporal(t_fase5_sin_fase6).
 test(parametros_no_se_persisten)                  :- con_dir_temporal(t_parametros_no_se_persisten).
+test(habilidades_y_asignaciones_persisten)        :- con_dir_temporal(t_fase7_persiste).
+test(archivo_fase6_sin_fase7_carga)               :- con_dir_temporal(t_fase6_sin_fase7).
+test(parametros_asignacion_no_se_persisten)       :- con_dir_temporal(t_parametros_asignacion_no_se_persisten).
 test(eliminar_tarea_con_requisito_recarga)        :- con_dir_temporal(t_eliminar_tarea_con_requisito_recarga).
 test(carga_no_reevalua_restricciones)             :- con_dir_temporal(t_fase4_no_reevalua_restricciones).
 
@@ -598,5 +679,11 @@ test(puntuacion_referencia_rota_se_rechaza)       :- con_dir_temporal(t_puntuaci
 test(puntuacion_clave_duplicada_se_rechaza)       :- con_dir_temporal(t_puntuacion_clave_duplicada).
 test(puntuacion_periodo_invalido_se_rechaza)      :- con_dir_temporal(t_puntuacion_periodo_invalido).
 test(puntuacion_valor_invalido_se_rechaza)        :- con_dir_temporal(t_puntuacion_valor_invalido).
+test(habilidad_referencia_rota_se_rechaza)        :- con_dir_temporal(t_habilidad_referencia_rota).
+test(asignacion_tarea_empleado_roto_se_rechaza)   :- con_dir_temporal(t_asignacion_tarea_empleado_roto).
+test(asignacion_tarea_tarea_rota_se_rechaza)      :- con_dir_temporal(t_asignacion_tarea_tarea_rota).
+test(habilidad_clave_duplicada_se_rechaza)        :- con_dir_temporal(t_habilidad_clave_duplicada).
+test(asignacion_tarea_clave_duplicada_se_rechaza) :- con_dir_temporal(t_asignacion_tarea_clave_duplicada).
+test(habilidad_nivel_invalido_se_rechaza)         :- con_dir_temporal(t_habilidad_nivel_invalido).
 
 :- end_tests(carga_segura).
