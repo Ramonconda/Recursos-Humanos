@@ -11,7 +11,8 @@
 %% ausencias, asignaciones, disponibilidad, requisitos de certificacion,
 %% cobertura requerida, preferencias, el umbral de alerta de certificaciones,
 %% las puntuaciones de desempeno y sus parametros configurables (Fase 6), y las
-%% habilidades, asignaciones de tarea y parametros de asignacion (Fase 7).
+%% habilidades, asignaciones de tarea y parametros de asignacion (Fase 7), y
+%% los parametros de nomina (Fase 8).
 
 guardar_estado :-
     findall(cargo(A, B, C, D),            cargo(A, B, C, D),            Cs),
@@ -32,16 +33,17 @@ guardar_estado :-
     findall(habilidad(A, B, C),           habilidad(A, B, C),           Habilidades),
     findall(asignacion_tarea(A, B),       asignacion_tarea(A, B),       AsigsTarea),
     findall(parametro_asignacion(A, B),   parametro_asignacion(A, B),   ParamsAsig),
+    findall(parametro_nomina(A, B),       parametro_nomina(A, B),       ParamsNomina),
     nb_setval(snapshot_rrhh,
               snap(Cs, Ds, Es, Ts, Js, Certs, Auses, Asigs, Disp, Reqs,
                    Covs, Prefs, Us, Puns, Params,
-                   Habilidades, AsigsTarea, ParamsAsig)).
+                   Habilidades, AsigsTarea, ParamsAsig, ParamsNomina)).
 
 restaurar_estado :-
     nb_getval(snapshot_rrhh,
               snap(Cs, Ds, Es, Ts, Js, Certs, Auses, Asigs, Disp, Reqs,
                    Covs, Prefs, Us, Puns, Params,
-                   Habilidades, AsigsTarea, ParamsAsig)),
+                   Habilidades, AsigsTarea, ParamsAsig, ParamsNomina)),
     retractall(cargo(_, _, _, _)),
     retractall(depto(_, _)),
     retractall(empleado(_, _, _, _, _, _)),
@@ -60,6 +62,7 @@ restaurar_estado :-
     retractall(habilidad(_, _, _)),
     retractall(asignacion_tarea(_, _)),
     retractall(parametro_asignacion(_, _)),
+    retractall(parametro_nomina(_, _)),
     maplist(assertz, Cs), maplist(assertz, Ds),
     maplist(assertz, Es), maplist(assertz, Ts),
     maplist(assertz, Js), maplist(assertz, Certs),
@@ -69,7 +72,7 @@ restaurar_estado :-
     maplist(assertz, Us), maplist(assertz, Puns),
     maplist(assertz, Params),
     maplist(assertz, Habilidades), maplist(assertz, AsigsTarea),
-    maplist(assertz, ParamsAsig).
+    maplist(assertz, ParamsAsig), maplist(assertz, ParamsNomina).
 
 sandbox(Goal) :-
     setup_call_cleanup(guardar_estado, once(Goal), restaurar_estado).

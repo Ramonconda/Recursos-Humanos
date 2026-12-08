@@ -221,10 +221,59 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 > restricciones al cargar.
 
 ### Fase 8: Métricas y nómina
-1. Horas por empleado/semana con `aggregate_all(sum, …)`.
-2. Equidad de carga: media y desviación estándar.
-3. Nómina: horas normales, extras (> jornada), recargo nocturno.
-4. Ausentismo, cobertura cumplida y violaciones evitadas.
+- [x] 1. `horas_semana/3`: horas por empleado y semana (incluye a los empleados con 0 horas) y ámbito opcional por departamento.
+- [x] 2. `equidad_semana/3`: media, varianza, desviación estándar poblacional, mínimo y máximo con aritmética exacta.
+- [x] 3. Nómina: `parametro_nomina/2` (jornada, factor de extra y recargo nocturno), `turnos_pagados/3`, `nomina_empleado/3`, `nomina_semana/3` y `nomina_mes/3`.
+- [x] 4. `ausentismo/4`, `cobertura_semana/2`, `violaciones_evitadas_semana/2` e `indicadores_semana/2,3`.
+
+> **Decisiones y estado (Fase 8):** se adoptan D1–D16 del plan. La semana es
+> cualquier fecha normalizada con `inicio_semana/2` y el mes es
+> `periodo(Anio, Mes)` (D1). Las métricas son **solo lectura** (D3): lo único que
+> se escribe son los parámetros de nómina, que **no se persisten**. Los agregados
+> usan `sin_datos` en el campo afectado cuando no hay población (D3).
+> La equidad usa la desviación estándar **poblacional** (divide entre N) sobre
+> todos los empleados del ámbito, **incluidos los que tienen 0 horas** (D4, D5);
+> media, varianza, mínimo y máximo se calculan con `rationalize/1` + `rdiv` y solo
+> se convierten a flotante al devolverlos (D2); la raíz es entera si el radicando
+> es un cuadrado perfecto y flotante en otro caso.
+>
+> En nómina (D6–D12) la jornada es **global** (`jornada_semanal`, por defecto 40),
+> no la del cargo, de modo que los auxiliares (máx. 36) nunca generan extras y el
+> gerente (máx. 45) puede generar hasta 5. Las horas extra se deciden **por
+> semana y en orden cronológico**, así que un turno puede quedar partido entre
+> normales y extra (D7); el factor de extra es 1.5 (D9) y el recargo nocturno
+> 0.25 (D8) se aplica a **todas** las horas de un turno nocturno y es **aditivo**
+> con las extras. La nómina mensual recibe el coste de cada turno en el mes de su
+> **fecha de inicio** (D11), sin recalcular las extras al cortar el mes. Las
+> ausencias y las tareas no se pagan (D10, D12). La ausencia usa rango inclusivo
+> y `DiasPosibles` cuenta los pares (empleado, día) con ingreso previo (D13). La
+> cobertura suma `min(Min, Cubiertos)` por celda, de modo que el exceso no
+> compensa huecos (D14), y devuelve el desglose por departamento y las
+> necesidades incompletas. `violaciones_evitadas_semana/2` delega en
+> `violaciones_evitadas/3` con `Plan = []` y añade `total-Total` a las siete
+> causas (D15). El consolidado tiene la forma estable
+> `indicadores(Semana, Horas, Equidad, Nomina, Ausentismo, Cobertura, Violaciones)`
+> (D16).
+>
+> **Pruebas:** `tests/test_metricas.pl` (108): parámetros, horas, equidad,
+> nómina de empleado y agregada (semana/mes), ausentismo, cobertura,
+> violaciones evitadas, consolidado, solo lectura y aceptación del seed
+> (planificar la semana 2026-12-21, confirmar y contrastar horas y nómina con un
+> cálculo independiente). La suite completa queda en **725 pruebas** en verde.
+> `indicadores_semana/2` tarda ≈1,3 ms (≈11 000 inferencias) sobre el seed con
+> la semana completa planificada.
+>
+> **Desviación documentada:** el ejemplo de equidad del plan (`[36, 44]`, media
+> 40, varianza 16, desviación 4) no es alcanzable con el catálogo actual de
+> turnos de 8 h; las pruebas usan `[32, 40]`, que da la misma varianza y
+> desviación. Es el único cambio respecto a los ejemplos del plan.
+>
+> **Limitaciones conocidas (Fase 8):** la jornada es global y no por cargo
+> (D6); las ausencias no descuentan horas ni nómina; el recargo nocturno se
+> aplica por turno completo (no por horas dentro de la franja nocturna) y las
+> tareas no se pagan; `nomina_mes/3` recorre todas las semanas con asignaciones
+> del empleado, por lo que su coste crece con el historial. Los parámetros de
+> nómina vuelven a sus valores por defecto al reiniciar (no se persisten).
 
 ### Fase 9: Interfaz de consola en Python
 1. Implementar `puente.py` sobre `janus_swi` (`consult` al arrancar, funciones auxiliares para `query`/`query_once` y captura de `PrologError`).
