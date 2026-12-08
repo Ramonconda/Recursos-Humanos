@@ -12,6 +12,7 @@
 :- ensure_loaded('datos/ausencias').
 :- ensure_loaded('datos/turnos').
 :- ensure_loaded('datos/desempeno').
+:- ensure_loaded('datos/asignacion_tareas').
 :- ensure_loaded('reglas/gestion').
 :- ensure_loaded('reglas/jerarquia').
 :- ensure_loaded('reglas/fechas').
@@ -22,4 +23,5 @@
 :- ensure_loaded('reglas/planificador').
 :- ensure_loaded('reglas/planificador_clp').
 :- ensure_loaded('reglas/desempeno').
+:- ensure_loaded('reglas/asignacion_tareas').
 :- ensure_loaded('persistencia').
