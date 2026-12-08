@@ -81,10 +81,16 @@ disponibilidad(e11, domingo, noche).
 
 % ---------------------------------------------------------------
 % Asignaciones: vacío (las genera el planificador de la Fase 5).
-% Requisitos de certificación: vacío. Un requisito global como
-% requiere_cert(turno(manana), 'X') dejaría la Fase 5 sin candidatos con las
-% pocas certificaciones del seed; las pruebas crean sus propios requisitos.
+%
+% Requisitos de certificación: no hay requisitos de TURNO en el seed. Un
+% requisito global como requiere_cert(turno(manana), 'X') dejaría la Fase 5 sin
+% candidatos con las pocas certificaciones del seed. Sí hay tres requisitos
+% sobre TAREAS (Fase 7): el planificador de turnos no los evalúa, solo la
+% asignación inteligente de tareas. Las pruebas crean los suyos en sandbox/1.
 % ---------------------------------------------------------------
+requiere_cert(tarea(t02), 'Soldadura certificada').
+requiere_cert(tarea(t03), 'Electricidad industrial').
+requiere_cert(tarea(t06), 'Vigilancia y seguridad').
 
 % ---------------------------------------------------------------
 % Cobertura mínima de ejemplo (D3).

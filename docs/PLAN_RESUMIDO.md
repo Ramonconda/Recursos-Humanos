@@ -184,9 +184,41 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 > las firmas estables para las Fases 7 y 9.
 
 ### Fase 7: Asignación inteligente de tareas
-1. Puntaje = f(habilidad, carga actual, desempeño) con pesos configurables.
-2. `mejor_empleado(Tarea, Emp, Puntaje)` y ranking con `sort/4`.
-3. Excluir empleados ausentes o sin certificación requerida.
+- [x] 1. Hechos `habilidad/3`, `asignacion_tarea/2` y parámetros configurables `parametro_asignacion/2`, con seed que reproduce los rankings de la sección 6 del plan.
+- [x] 2. CRUD de habilidades (upsert, validación de nivel 1–5) y de asignaciones de tarea (solo tareas pendientes y sin responsable).
+- [x] 3. `carga_actual/2` con suma exacta de horas de tareas pendientes o en progreso; las completadas no cuentan.
+- [x] 4. `exclusion_tarea/4`, `motivos_exclusion/4` y `excluidos_tarea/3`: ausencias y certificaciones faltantes/vencidas, con motivos ordenados y explicados.
+- [x] 5. `puntaje_tarea/4`, `ranking_tarea/3` y `mejor_empleado/4` con aritmética exacta y desempates estables (puntaje, nivel, carga, id).
+- [x] 6. `sugerir_asignaciones/2` voraz con carga simulada y `confirmar_sugerencias/2` atómico.
+- [x] 7. Cascadas en `eliminar_empleado/1` y `eliminar_tarea/1`, persistencia de habilidades y asignaciones, pruebas y aceptación del seed.
+
+> **Decisiones y estado (Fase 7):** se adoptan D1–D15 del plan. La fecha de
+> referencia es siempre explícita (D1). El universo de candidatos son los
+> empleados con `habilidad(Emp, HabilidadReq, _)`; quien no tiene la habilidad no
+> es candidato ni aparece como excluido (D2). El puntaje es
+> `(wH·sH + wC·sC + wD·sD)/(wH+wC+wD)·100` con `sH = Nivel/5`,
+> `sC = max(0, 1 − (Carga+Horas)/Capacidad)` y `sD = Promedio/100` (o
+> `desempeno_neutro/100` sin datos). La carga suma solo tareas pendientes o en
+> progreso y no se mezcla con las horas de turno. Horas, niveles y promedios se
+> convierten con `rationalize/1` y se operan como racionales; el ranking usa
+> `sort/4` estable de menos a más significativo (id → carga → nivel → puntaje).
+> Los motivos de exclusión van en orden: `ausente(Tipo)`, luego
+> `certificacion_faltante(Cert)` y `certificacion_vencida(Cert)` por nombre de
+> certificación. Los parámetros **no se persisten** (D6) y el nivel máximo (5)
+> es un catálogo estático (D10). Las sugerencias son voraces, pliegan la carga
+> simulada y no escriben; `confirmar_sugerencias/2` restaura las asignaciones si
+> una falla.
+>
+> **Pruebas:** `tests/test_asignacion_tareas.pl` (90), 2 de cascadas, 9 de
+> persistencia y 2 de regresión del borrado de requisitos. La suite completa
+> queda en **617 pruebas** en verde.
+>
+> **Limitaciones conocidas (Fase 7):** la carga de tareas no se suma a las horas
+> de turno (limitación anotada en D4); las tareas completadas conservan su
+> asignación como historial; no se valida que la habilidad requerida exista en
+> el catálogo de tareas (es texto libre) ni quién confirma las sugerencias. La
+> persistencia valida estructura, claves y referencias, pero no reevalúa
+> restricciones al cargar.
 
 ### Fase 8: Métricas y nómina
 1. Horas por empleado/semana con `aggregate_all(sum, …)`.
