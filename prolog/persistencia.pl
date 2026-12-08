@@ -4,12 +4,14 @@
 %%
 %% El estado son los hechos dinámicos: cargo/4, depto/2, empleado/6, tarea/6,
 %% jefe_de/2, certificacion/3, ausencia/4, asignacion/3, disponibilidad/3,
-%% requiere_cert/2, cobertura_requerida/3, preferencia/3 y puntuacion/3. Se
-%% guarda como texto Prolog legible (un hecho por línea) en data/estado.pl. Los
-%% catálogos estáticos (prioridad_tarea/2, estado_tarea/1, tipo_ausencia/1,
-%% umbral_alerta_certificacion/1, turno/4 y dia_valido/1) y los parámetros de
-%% desempeño (parametro_desempeno/2, D12) no forman parte del estado guardado:
-%% los parámetros vuelven a sus valores por defecto al reiniciar.
+%% requiere_cert/2, cobertura_requerida/3, preferencia/3, puntuacion/3,
+%% habilidad/3 y asignacion_tarea/2. Se guarda como texto Prolog legible (un
+%% hecho por línea) en data/estado.pl. Los catálogos estáticos
+%% (prioridad_tarea/2, estado_tarea/1, tipo_ausencia/1,
+%% umbral_alerta_certificacion/1, turno/4, dia_valido/1 y
+%% nivel_habilidad_maximo/1) y los parámetros de desempeño y asignación
+%% (parametro_desempeno/2 y parametro_asignacion/2) no forman parte del estado
+%% guardado: los parámetros vuelven a sus valores por defecto al reiniciar.
 %%
 %% Flujo previsto:
 %%   - Al arrancar:  iniciar_base/0   (carga data/estado.pl si existe; si no,
@@ -33,11 +35,13 @@
 %% Compatibilidad: un archivo de la Fase 1 (sin jefe_de/2), de la Fase 2 (sin
 %% certificacion/3 ni ausencia/4), de la Fase 3 (sin asignacion/3,
 %% disponibilidad/3 ni requiere_cert/2), de la Fase 4 (sin
-%% cobertura_requerida/3 ni preferencia/3) o de la Fase 5 (sin puntuacion/3)
-%% carga sin error y deja vacíos los hechos que falten. La carga valida
-%% estructura y referencias, pero no vuelve a evaluar las restricciones de las
-%% asignaciones cargadas (D16). Al cargar se reemplaza toda la base, incluidos
-%% el seed de cobertura, preferencias y puntuaciones.
+%% cobertura_requerida/3 ni preferencia/3), de la Fase 5 (sin puntuacion/3) o
+%% de la Fase 6 (sin habilidad/3 ni asignacion_tarea/2) carga sin error y deja
+%% vacíos los hechos que falten. La carga valida estructura y referencias, pero
+%% no vuelve a evaluar las restricciones de las asignaciones cargadas (D16). Al
+%% cargar se reemplaza toda la base, incluidos el seed de cobertura,
+%% preferencias, puntuaciones, habilidades y asignaciones de tarea; los
+%% parámetros de desempeño y asignación no se persisten y no se tocan.
 %%
 %% Depende de gestion.pl (validaciones y error_rrhh/1) y de reglas/desempeno.pl
 %% (periodo_valido/1): cargar después de ellos.
@@ -66,6 +70,8 @@ predicado_persistente(requiere_cert/2).
 predicado_persistente(cobertura_requerida/3).
 predicado_persistente(preferencia/3).
 predicado_persistente(puntuacion/3).
+predicado_persistente(habilidad/3).
+predicado_persistente(asignacion_tarea/2).
 
 % ===============================================================
 % Ruta del archivo de estado
@@ -249,6 +255,17 @@ validar_registro(puntuacion(Empleado, Periodo, Valor)) :-
     asegurar(texto_valido(Empleado),                id_invalido(Empleado)),
     asegurar(periodo_valido(Periodo),               periodo_invalido(Periodo)),
     asegurar((number(Valor), Valor >= 0, Valor =< 100), valor_invalido(Valor)).
+validar_registro(habilidad(Empleado, Habilidad, Nivel)) :-
+    asegurar(texto_valido(Empleado),                id_invalido(Empleado)),
+    asegurar(texto_valido(Habilidad),               habilidad_invalida(Habilidad)),
+    asegurar(( integer(Nivel),
+               nivel_habilidad_maximo(Maximo),
+               Nivel >= 1,
+               Nivel =< Maximo ),
+             nivel_invalido(Nivel)).
+validar_registro(asignacion_tarea(Tarea, Empleado)) :-
+    asegurar(texto_valido(Tarea),                   id_invalido(Tarea)),
+    asegurar(texto_valido(Empleado),                id_invalido(Empleado)).
 
 %% clave_de(+Hecho, -Clave): clave natural de cada hecho persistente.
 %% La mayoria usa solo el primer argumento; certificaciones, ausencias,
@@ -266,6 +283,8 @@ clave_de(requiere_cert(Objetivo, Cert),       Objetivo-Cert).
 clave_de(cobertura_requerida(Depto, Turno, _), Depto-Turno).
 clave_de(preferencia(Empleado, Turno, _),     Empleado-Turno).
 clave_de(puntuacion(Empleado, Periodo, _),    Empleado-Periodo).
+clave_de(habilidad(Empleado, Habilidad, _),   Empleado-Habilidad).
+clave_de(asignacion_tarea(Tarea, _),          Tarea).
 
 %% claves_unicas(+Registros): la clave natural no puede repetirse.
 claves_unicas(Registros) :-
@@ -298,6 +317,8 @@ validar_referencias(Base) :-
     hechos_de(cobertura_requerida/3, Base, Coberturas),
     hechos_de(preferencia/3, Base, Preferencias),
     hechos_de(puntuacion/3, Base, Puntuaciones),
+    hechos_de(habilidad/3, Base, Habilidades),
+    hechos_de(asignacion_tarea/2, Base, AsignacionesTarea),
     forall(member(empleado(Id, _, Cargo, Depto, _, _), Empleados),
            (   (   member(cargo(Cargo, _, _, _), Cargos)
                ->  true
@@ -376,6 +397,24 @@ validar_referencias(Base) :-
            ->  true
            ;   error_rrhh(referencia_rota(puntuacion(Empleado),
                                           empleado(Empleado)))
+           )),
+    forall(member(habilidad(Empleado, _, _), Habilidades),
+           (   member(empleado(Empleado, _, _, _, _, _), Empleados)
+           ->  true
+           ;   error_rrhh(referencia_rota(habilidad(Empleado),
+                                          empleado(Empleado)))
+           )),
+    forall(member(asignacion_tarea(Tarea, Empleado), AsignacionesTarea),
+           (   member(empleado(Empleado, _, _, _, _, _), Empleados)
+           ->  true
+           ;   error_rrhh(referencia_rota(asignacion_tarea(Tarea),
+                                          empleado(Empleado)))
+           )),
+    forall(member(asignacion_tarea(Tarea, _), AsignacionesTarea),
+           (   member(tarea(Tarea, _, _, _, _, _), Tareas)
+           ->  true
+           ;   error_rrhh(referencia_rota(asignacion_tarea(Tarea),
+                                          tarea(Tarea)))
            )),
     sin_solapamientos(Ausencias).
 

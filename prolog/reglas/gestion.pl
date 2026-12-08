@@ -67,8 +67,9 @@ agregar_empleado(Id, Nombre, Cargo, Depto, Salario, Fecha) :-
 %% No permite borrar a un jefe de departamento ni a alguien con subordinados.
 %% Si se permite, elimina en cascada su fila jefe_de/2, sus certificaciones y
 %% ausencias (Fase 3), sus asignaciones y disponibilidad (Fase 4), sus
-%% preferencias (Fase 5) y sus puntuaciones de desempeno (Fase 6), para no
-%% dejar registros huerfanos.
+%% preferencias (Fase 5), sus puntuaciones de desempeno (Fase 6) y sus
+%% habilidades y asignaciones de tarea (Fase 7), para no dejar registros
+%% huerfanos.
 eliminar_empleado(Id) :-
     asegurar(existe_empleado(Id), empleado_inexistente(Id)),
     (   depto(Depto, Id)
@@ -86,7 +87,9 @@ eliminar_empleado(Id) :-
     retractall(asignacion(Id, _, _)),
     retractall(disponibilidad(Id, _, _)),
     retractall(preferencia(Id, _, _)),
-    retractall(puntuacion(Id, _, _)).
+    retractall(puntuacion(Id, _, _)),
+    retractall(habilidad(Id, _, _)),
+    retractall(asignacion_tarea(_, Id)).
 
 %% modificar_empleado(+Id, +Campo, +Valor)
 %% Campo: nombre | cargo | depto | salario | ingreso
@@ -203,9 +206,9 @@ agregar_tarea(Id, Desc, Habilidad, Horas, Prioridad) :-
     assertz(tarea(Id, Desc, Habilidad, Horas, Prioridad, pendiente)).
 
 %% eliminar_tarea(+Id): no permite borrar una tarea en progreso.
-%% Borra tambien sus requisitos de certificacion (requiere_cert(tarea(Id), _)),
-%% para no dejar referencias huerfanas que impedirian recargar el estado
-%% guardado (persistencia exige que la tarea del requisito exista).
+%% Borra tambien sus requisitos de certificacion (requiere_cert(tarea(Id), _))
+%% y su asignacion de tarea (Fase 7), para no dejar referencias huerfanas que
+%% impedirian recargar el estado guardado.
 eliminar_tarea(Id) :-
     asegurar(existe_tarea(Id), tarea_inexistente(Id)),
     (   tarea(Id, _, _, _, _, en_progreso)
@@ -213,7 +216,8 @@ eliminar_tarea(Id) :-
     ;   true
     ),
     retract(tarea(Id, _, _, _, _, _)),
-    retractall(requiere_cert(tarea(Id), _)).
+    retractall(requiere_cert(tarea(Id), _)),
+    retractall(asignacion_tarea(Id, _)).
 
 %% modificar_tarea(+Id, +Campo, +Valor)
 %% Campo: descripcion | habilidad | horas | prioridad | estado
