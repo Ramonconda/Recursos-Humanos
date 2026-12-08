@@ -203,13 +203,17 @@ agregar_tarea(Id, Desc, Habilidad, Horas, Prioridad) :-
     assertz(tarea(Id, Desc, Habilidad, Horas, Prioridad, pendiente)).
 
 %% eliminar_tarea(+Id): no permite borrar una tarea en progreso.
+%% Borra tambien sus requisitos de certificacion (requiere_cert(tarea(Id), _)),
+%% para no dejar referencias huerfanas que impedirian recargar el estado
+%% guardado (persistencia exige que la tarea del requisito exista).
 eliminar_tarea(Id) :-
     asegurar(existe_tarea(Id), tarea_inexistente(Id)),
     (   tarea(Id, _, _, _, _, en_progreso)
     ->  error_rrhh(tarea_en_progreso(Id))
     ;   true
     ),
-    retract(tarea(Id, _, _, _, _, _)).
+    retract(tarea(Id, _, _, _, _, _)),
+    retractall(requiere_cert(tarea(Id), _)).
 
 %% modificar_tarea(+Id, +Campo, +Valor)
 %% Campo: descripcion | habilidad | horas | prioridad | estado

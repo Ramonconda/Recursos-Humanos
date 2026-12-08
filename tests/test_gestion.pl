@@ -128,6 +128,14 @@ test(eliminar_pendiente) :-
 test(eliminar_en_progreso_no_permitido, [throws(rrhh_error(tarea_en_progreso(t02)))]) :-
     sandbox(eliminar_tarea(t02)).
 
+% Regresion (Fase 7, punto 0): borrar una tarea debe borrar sus requisitos de
+% certificacion; si no, el estado guardado queda irrecuperable.
+test(eliminar_limpia_requisitos_cert) :-
+    sandbox(( agregar_requisito_cert(tarea(t01), 'Certificado X'),
+              eliminar_tarea(t01),
+              \+ tarea(t01, _, _, _, _, _),
+              \+ requiere_cert(tarea(t01), _) )).
+
 test(modificar_estado) :-
     sandbox(( modificar_tarea(t01, estado, en_progreso),
               tarea(t01, _, _, _, _, en_progreso) )).

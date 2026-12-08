@@ -328,6 +328,16 @@ t_fase4_sin_fase5(Dir) :-
               \+ preferencia(_, _, _),
               empleado(e01, _, _, _, _, _) )).
 
+%% Regresion (Fase 7, punto 0): una tarea eliminada no deja requisitos de
+%% certificacion huerfanos; guardar y recargar sigue siendo posible.
+t_eliminar_tarea_con_requisito_recarga(Dir) :-
+    sandbox(( ruta_en(Dir, 'estado.pl', R),
+              agregar_requisito_cert(tarea(t01), 'Certificado X'),
+              eliminar_tarea(t01),
+              guardar_base(R), vaciar_base, cargar_base(R),
+              \+ tarea(t01, _, _, _, _, _),
+              \+ requiere_cert(tarea(t01), _) )).
+
 t_cobertura_referencia_rota(Dir) :-
     sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
               anexar_texto(R, "cobertura_requerida(inexistente, manana, 1).\n"),
@@ -546,6 +556,7 @@ test(archivo_fase4_sin_fase5_carga)               :- con_dir_temporal(t_fase4_si
 test(puntuaciones_persisten)                      :- con_dir_temporal(t_fase6_persiste).
 test(archivo_fase5_sin_fase6_carga)               :- con_dir_temporal(t_fase5_sin_fase6).
 test(parametros_no_se_persisten)                  :- con_dir_temporal(t_parametros_no_se_persisten).
+test(eliminar_tarea_con_requisito_recarga)        :- con_dir_temporal(t_eliminar_tarea_con_requisito_recarga).
 test(carga_no_reevalua_restricciones)             :- con_dir_temporal(t_fase4_no_reevalua_restricciones).
 
 :- end_tests(persistencia).
