@@ -9,9 +9,10 @@
 %% hecho por línea) en data/estado.pl. Los catálogos estáticos
 %% (prioridad_tarea/2, estado_tarea/1, tipo_ausencia/1,
 %% umbral_alerta_certificacion/1, turno/4, dia_valido/1 y
-%% nivel_habilidad_maximo/1) y los parámetros de desempeño y asignación
-%% (parametro_desempeno/2 y parametro_asignacion/2) no forman parte del estado
-%% guardado: los parámetros vuelven a sus valores por defecto al reiniciar.
+%% nivel_habilidad_maximo/1) y los parámetros de desempeño, asignación y nómina
+%% (parametro_desempeno/2, parametro_asignacion/2 y parametro_nomina/2) no
+%% forman parte del estado guardado: los parámetros vuelven a sus valores por
+%% defecto al reiniciar.
 %%
 %% Flujo previsto:
 %%   - Al arrancar:  iniciar_base/0   (carga data/estado.pl si existe; si no,
@@ -41,7 +42,7 @@
 %% no vuelve a evaluar las restricciones de las asignaciones cargadas (D16). Al
 %% cargar se reemplaza toda la base, incluidos el seed de cobertura,
 %% preferencias, puntuaciones, habilidades y asignaciones de tarea; los
-%% parámetros de desempeño y asignación no se persisten y no se tocan.
+%% parámetros de desempeño, asignación y nómina no se persisten y no se tocan.
 %%
 %% Depende de gestion.pl (validaciones y error_rrhh/1) y de reglas/desempeno.pl
 %% (periodo_valido/1): cargar después de ellos.
