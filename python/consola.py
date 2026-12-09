@@ -839,16 +839,373 @@ class Consola:
         self._decir("Huecos restantes:")
         self._pintar(tablas.tabla_huecos(datos.get("huecos") or []))
 
-    # Placeholders de los pasos siguientes; se completan en el mismo modulo.
-    def _menu_desempeno(self) -> None:  # pragma: no cover - paso 5
-        self._decir("Pendiente de implementar.")
+    # ===========================================================
+    # 6. Desempeno
+    # ===========================================================
+    def _menu_desempeno(self) -> None:
+        self._bucle(
+            "Desempeno",
+            [
+                ("1", "Evaluacion de un empleado", self._desempeno_evaluacion),
+                ("2", "Puntuaciones de un empleado", self._desempeno_puntuaciones),
+                ("3", "Registrar puntuacion", self._desempeno_registrar),
+                ("4", "Modificar puntuacion", self._desempeno_modificar),
+                ("5", "Eliminar puntuacion", self._desempeno_eliminar),
+                ("6", "¿Es candidato a ascenso?", self._desempeno_candidato),
+                ("7", "Recomendaciones", self._desempeno_recomendaciones),
+                ("8", "Parametros de desempeno", self._desempeno_parametros),
+            ],
+        )
 
-    def _menu_tareas(self) -> None:  # pragma: no cover - paso 5
-        self._decir("Pendiente de implementar.")
+    def _desempeno_evaluacion(self) -> None:
+        datos = self._llamar(
+            "api_evaluacion", self._texto("Id del empleado:"), self._fecha("Fecha de referencia (AAAA-MM-DD):")
+        )
+        self._decir(f"Empleado: {datos.get('emp')}")
+        self._decir(f"Clases: {', '.join(datos.get('clases') or []) or '(ninguna)'}")
+        self._decir(f"Tendencia: {datos.get('tendencia')}")
+        self._decir(f"Promedio: {datos.get('promedio')}")
+        self._decir("Recomendaciones:")
+        for recomendacion in datos.get("recomendaciones") or []:
+            self._decir(f"- {recomendacion}")
+        if not datos.get("recomendaciones"):
+            self._decir("- (ninguna)")
 
-    def _menu_metricas(self) -> None:  # pragma: no cover - paso 5
-        self._decir("Pendiente de implementar.")
+    def _desempeno_puntuaciones(self) -> None:
+        filas = [
+            [p.get("periodo", ""), p.get("valor", "")]
+            for p in self._llamar("api_puntuaciones", self._texto("Id del empleado:"))
+        ]
+        self._pintar(tablas.formatear_tabla(["periodo", "valor"], filas, alinear=["i", "d"]))
 
+    def _desempeno_registrar(self) -> None:
+        datos = self._llamar(
+            "api_registrar_puntuacion",
+            self._texto("Id del empleado:"),
+            self._periodo(),
+            self._entero("Puntuacion (0-100):", minimo=0, maximo=100),
+        )
+        self._decir(f"Puntuacion registrada en {datos.get('periodo')}: {datos.get('valor')}.")
+
+    def _desempeno_modificar(self) -> None:
+        datos = self._llamar(
+            "api_modificar_puntuacion",
+            self._texto("Id del empleado:"),
+            self._periodo(),
+            self._entero("Nueva puntuacion (0-100):", minimo=0, maximo=100),
+        )
+        self._decir(f"Puntuacion de {datos.get('periodo')} actualizada a {datos.get('valor')}.")
+
+    def _desempeno_eliminar(self) -> None:
+        emp = self._texto("Id del empleado:")
+        periodo = self._periodo()
+        if not self._confirmar(f"¿Eliminar la puntuacion de {emp} en {periodo}?"):
+            self._decir("Operacion cancelada.")
+            return
+        self._llamar("api_eliminar_puntuacion", emp, periodo)
+        self._decir("Puntuacion eliminada.")
+
+    def _desempeno_candidato(self) -> None:
+        datos = self._llamar(
+            "api_candidato_a_ascenso", self._texto("Id del empleado:"),
+            self._fecha("Fecha de referencia (AAAA-MM-DD):")
+        )
+        self._decir("Es candidato a ascenso." if datos.get("candidato") else "No es candidato a ascenso.")
+
+    def _desempeno_recomendaciones(self) -> None:
+        datos = self._llamar(
+            "api_recomendaciones", self._texto("Id del empleado:"),
+            self._fecha("Fecha de referencia (AAAA-MM-DD):")
+        )
+        if not datos:
+            self._decir("No hay recomendaciones.")
+        for recomendacion in datos:
+            self._decir(f"- {recomendacion}")
+
+    def _desempeno_parametros(self) -> None:
+        self._menu_parametros(
+            "Parametros de desempeno",
+            "api_parametros_desempeno",
+            "api_establecer_parametro_desempeno",
+            "Estos parametros NO se guardan: vuelven a su valor por defecto al reiniciar.",
+        )
+
+    # ===========================================================
+    # 7. Tareas y asignacion inteligente
+    # ===========================================================
+    def _menu_tareas(self) -> None:
+        self._bucle(
+            "Tareas y asignacion inteligente",
+            [
+                ("1", "Listar tareas", self._tareas_listar),
+                ("2", "Alta de tarea", self._tarea_alta),
+                ("3", "Modificar tarea", self._tarea_modificar),
+                ("4", "Eliminar tarea", self._tarea_eliminar),
+                ("5", "Habilidades de un empleado", self._habilidades_listar),
+                ("6", "Establecer habilidad", self._habilidad_establecer),
+                ("7", "Eliminar habilidad", self._habilidad_eliminar),
+                ("8", "Ranking de candidatos para una tarea", self._tarea_ranking),
+                ("9", "Mejor empleado para una tarea", self._tarea_mejor),
+                ("10", "Excluidos de una tarea", self._tarea_excluidos),
+                ("11", "Sugerir asignaciones", self._tareas_sugerir),
+                ("12", "Confirmar sugerencias", self._tareas_confirmar_sugerencias),
+                ("13", "Asignar tarea", self._tarea_asignar),
+                ("14", "Desasignar tarea", self._tarea_desasignar),
+                ("15", "Parametros de asignacion", self._tareas_parametros),
+            ],
+        )
+
+    def _tareas_listar(self) -> None:
+        estado = self._opcion("Estado:", ["todas", "pendiente", "en_progreso", "completada"])
+        self._pintar(tablas.tabla_tareas(self._llamar("api_listar_tareas", estado)))
+
+    def _tarea_alta(self) -> None:
+        datos = self._llamar(
+            "api_agregar_tarea",
+            self._texto("Id de la tarea:"),
+            self._texto("Descripcion:"),
+            self._texto("Habilidad requerida:"),
+            self._numero("Horas estimadas:", minimo=0),
+            self._opcion("Prioridad:", ["alta", "media", "baja"]),
+        )
+        self._decir("Tarea creada:")
+        self._pintar(tablas.tabla_tareas([datos]))
+
+    def _tarea_modificar(self) -> None:
+        ident = self._texto("Id de la tarea:")
+        campo = self._opcion(
+            "Campo a modificar:", ["descripcion", "habilidad", "horas", "prioridad", "estado"]
+        )
+        if campo == "horas":
+            valor = str(self._numero("Nuevas horas:", minimo=0))
+        elif campo == "prioridad":
+            valor = self._opcion("Nueva prioridad:", ["alta", "media", "baja"])
+        elif campo == "estado":
+            valor = self._opcion("Nuevo estado:", ["pendiente", "en_progreso", "completada"])
+        else:
+            valor = self._texto("Nuevo valor:")
+        datos = self._llamar("api_modificar_tarea", ident, campo, valor)
+        self._decir("Tarea modificada:")
+        self._pintar(tablas.tabla_tareas([datos]))
+
+    def _tarea_eliminar(self) -> None:
+        ident = self._texto("Id de la tarea:")
+        if not self._confirmar(f"¿Eliminar la tarea {ident}?"):
+            self._decir("Operacion cancelada.")
+            return
+        self._llamar("api_eliminar_tarea", ident)
+        self._decir("Tarea eliminada.")
+
+    def _habilidades_listar(self) -> None:
+        self._pintar(tablas.tabla_habilidades(self._llamar("api_habilidades", self._texto("Id del empleado:"))))
+
+    def _habilidad_establecer(self) -> None:
+        datos = self._llamar(
+            "api_establecer_habilidad",
+            self._texto("Id del empleado:"),
+            self._texto("Habilidad:"),
+            self._entero("Nivel (1-5):", minimo=1, maximo=5),
+        )
+        self._decir(f"Habilidad {datos.get('habilidad')} fijada en nivel {datos.get('nivel')}.")
+
+    def _habilidad_eliminar(self) -> None:
+        emp = self._texto("Id del empleado:")
+        habilidad = self._texto("Habilidad:")
+        if not self._confirmar(f"¿Eliminar la habilidad {habilidad} de {emp}?"):
+            self._decir("Operacion cancelada.")
+            return
+        self._llamar("api_eliminar_habilidad", emp, habilidad)
+        self._decir("Habilidad eliminada.")
+
+    def _tarea_ranking(self) -> None:
+        datos = self._llamar(
+            "api_ranking_tarea", self._texto("Id de la tarea:"), self._fecha("Fecha (AAAA-MM-DD):")
+        )
+        self._pintar(tablas.tabla_ranking(datos))
+
+    def _tarea_mejor(self) -> None:
+        datos = self._llamar(
+            "api_mejor_empleado", self._texto("Id de la tarea:"), self._fecha("Fecha (AAAA-MM-DD):")
+        )
+        self._decir(f"Mejor candidato: {datos.get('emp')} (puntaje {datos.get('puntaje')}).")
+
+    def _tarea_excluidos(self) -> None:
+        datos = self._llamar(
+            "api_excluidos_tarea", self._texto("Id de la tarea:"), self._fecha("Fecha (AAAA-MM-DD):")
+        )
+        self._pintar(tablas.tabla_excluidos(datos))
+
+    def _tareas_sugerir(self) -> None:
+        datos = self._llamar("api_sugerir_asignaciones", self._fecha("Fecha (AAAA-MM-DD):"))
+        self._decir(f"Sugerencias para {datos.get('fecha')}:")
+        self._pintar(tablas.tabla_sugerencias(datos.get("sugerencias") or []))
+        self._decir("Usa la opcion 12 para confirmarlas.")
+
+    def _tareas_confirmar_sugerencias(self) -> None:
+        fecha = self._fecha("Fecha de las sugerencias (AAAA-MM-DD):")
+        if not self._confirmar(f"¿Confirmar las sugerencias de {fecha}?"):
+            self._decir("Operacion cancelada.")
+            return
+        datos = self._llamar("api_confirmar_sugerencias", fecha)
+        self._decir("Sugerencias confirmadas:")
+        self._pintar(tablas.tabla_sugerencias(datos.get("sugerencias") or []))
+
+    def _tarea_asignar(self) -> None:
+        datos = self._llamar(
+            "api_asignar_tarea",
+            self._texto("Id de la tarea:"),
+            self._texto("Id del empleado:"),
+            self._fecha("Fecha (AAAA-MM-DD):"),
+        )
+        self._decir(f"Tarea {datos.get('tarea')} asignada a {datos.get('emp')}.")
+
+    def _tarea_desasignar(self) -> None:
+        tarea = self._texto("Id de la tarea:")
+        fecha = self._fecha("Fecha (AAAA-MM-DD):")
+        if not self._confirmar(f"¿Quitar el responsable de la tarea {tarea}?"):
+            self._decir("Operacion cancelada.")
+            return
+        self._llamar("api_desasignar_tarea", tarea, fecha)
+        self._decir("Tarea desasignada.")
+
+    def _tareas_parametros(self) -> None:
+        self._menu_parametros(
+            "Parametros de asignacion",
+            "api_parametros_asignacion",
+            "api_establecer_parametro_asignacion",
+            "Estos parametros NO se guardan: vuelven a su valor por defecto al reiniciar.",
+        )
+
+    # ===========================================================
+    # 8. Metricas y nomina
+    # ===========================================================
+    def _menu_metricas(self) -> None:
+        self._bucle(
+            "Metricas y nomina",
+            [
+                ("1", "Indicadores de una semana", self._metricas_indicadores),
+                ("2", "Horas por empleado", self._metricas_horas),
+                ("3", "Equidad de la semana", self._metricas_equidad),
+                ("4", "Nomina de un empleado", self._metricas_nomina_empleado),
+                ("5", "Nomina de una semana", self._metricas_nomina_semana),
+                ("6", "Nomina de un mes", self._metricas_nomina_mes),
+                ("7", "Ausentismo", self._metricas_ausentismo),
+                ("8", "Cobertura de la semana", self._metricas_cobertura),
+                ("9", "Violaciones evitadas", self._metricas_violaciones),
+                ("10", "Parametros de nomina", self._metricas_parametros),
+            ],
+        )
+
+    def _metricas_indicadores(self) -> None:
+        datos = self._llamar("api_indicadores_semana", self._fecha("Semana (AAAA-MM-DD):"))
+        self._decir(tablas.tabla_indicadores(datos))
+        self._decir("")
+        self._decir("Horas por empleado:")
+        filas = [[h.get("emp", ""), h.get("horas", "")] for h in datos.get("horas") or []]
+        self._pintar(tablas.formatear_tabla(["emp", "horas"], filas, alinear=["i", "d"]))
+
+    def _metricas_horas(self) -> None:
+        datos = self._llamar("api_horas_semana", self._fecha("Semana (AAAA-MM-DD):"))
+        filas = [[h.get("emp", ""), h.get("horas", "")] for h in datos]
+        self._pintar(tablas.formatear_tabla(["emp", "horas"], filas, alinear=["i", "d"]))
+
+    def _metricas_equidad(self) -> None:
+        datos = self._llamar("api_equidad_semana", self._fecha("Semana (AAAA-MM-DD):"))
+        if datos.get("sin_datos"):
+            self._decir("Sin datos para calcular la equidad.")
+            return
+        self._decir(
+            "Equidad: n={n}, media={media}, varianza={varianza}, desviacion={desviacion}, "
+            "minimo={minimo}, maximo={maximo}".format(**datos)
+        )
+
+    def _metricas_nomina_empleado(self) -> None:
+        datos = self._llamar(
+            "api_nomina_empleado", self._texto("Id del empleado:"),
+            self._fecha("Semana (AAAA-MM-DD):"), []
+        )
+        self._decir(tablas.tabla_nomina_empleado(datos))
+
+    def _metricas_nomina_semana(self) -> None:
+        datos = self._llamar("api_nomina_semana", self._fecha("Semana (AAAA-MM-DD):"))
+        self._pintar(tablas.tabla_nomina(datos.get("empleados") or [], datos.get("total")))
+
+    def _metricas_nomina_mes(self) -> None:
+        datos = self._llamar("api_nomina_mes", self._periodo())
+        self._pintar(tablas.tabla_nomina(datos.get("empleados") or [], datos.get("total")))
+
+    def _metricas_ausentismo(self) -> None:
+        datos = self._llamar(
+            "api_ausentismo", self._fecha("Desde (AAAA-MM-DD):"), self._fecha("Hasta (AAAA-MM-DD):")
+        )
+        self._decir(
+            f"Ausentes: {datos.get('ausentes')} de {datos.get('posibles')} posibles "
+            f"(tasa {datos.get('tasa')})."
+        )
+        filas = [[f.get("tipo", ""), f.get("cantidad", "")] for f in datos.get("por_tipo") or []]
+        if filas:
+            self._pintar(tablas.formatear_tabla(["tipo", "cantidad"], filas, alinear=["i", "d"]))
+
+    def _metricas_cobertura(self) -> None:
+        datos = self._llamar("api_cobertura_semana", self._fecha("Semana (AAAA-MM-DD):"))
+        self._decir(
+            f"Cobertura: {datos.get('cubiertas')}/{datos.get('requeridas')} "
+            f"({datos.get('porcentaje')}%)."
+        )
+        por_depto = [
+            [d.get("depto", ""), d.get("requeridas", ""), d.get("cubiertas", ""), d.get("porcentaje", "")]
+            for d in datos.get("por_depto") or []
+        ]
+        if por_depto:
+            self._decir("Por departamento:")
+            self._pintar(tablas.formatear_tabla(
+                ["depto", "requeridas", "cubiertas", "porcentaje"], por_depto,
+                alinear=["i", "d", "d", "d"],
+            ))
+        incompletos = datos.get("incompletos") or []
+        if incompletos:
+            self._decir("Puestos incompletos:")
+            self._pintar(tablas.tabla_huecos(incompletos))
+
+    def _metricas_violaciones(self) -> None:
+        datos = self._llamar("api_violaciones_evitadas", self._fecha("Semana (AAAA-MM-DD):"))
+        self._pintar(tablas.tabla_conteo(datos))
+
+    def _metricas_parametros(self) -> None:
+        self._menu_parametros(
+            "Parametros de nomina",
+            "api_parametros_nomina",
+            "api_establecer_parametro_nomina",
+            "Estos parametros NO se guardan: vuelven a su valor por defecto al reiniciar.",
+        )
+
+    def _menu_parametros(self, titulo: str, listar: str, establecer: str, aviso: str) -> None:
+        """Submenu comun para parametros no persistentes."""
+        while True:
+            eleccion = self._menu(
+                titulo, [("1", "Listar parametros"), ("2", "Cambiar un parametro")]
+            )
+            if eleccion == "0":
+                return
+            try:
+                if eleccion == "1":
+                    self._pintar(tablas.tabla_parametros(self._llamar(listar)))
+                else:
+                    self._decir(aviso)
+                    parametros = self._llamar(listar)
+                    nombre = self._opcion(
+                        "Parametro:", [p.get("nombre", "") for p in parametros]
+                    )
+                    valor = self._numero("Nuevo valor:")
+                    datos = self._llamar(establecer, nombre, valor)
+                    self._decir(f"Parametro {datos.get('nombre')} = {datos.get('valor')}.")
+                    self._decir(aviso)
+            except ent.EntradaCancelada:
+                self._decir("Operacion cancelada.")
+            except (puente.ErrorRRHH, puente.ErrorPuente) as error:
+                self._error(error)
+
+    # Placeholder del paso siguiente; se completa en el mismo modulo.
     def _menu_sistema(self) -> None:  # pragma: no cover - paso 6
         self._decir("Pendiente de implementar.")
 

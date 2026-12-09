@@ -197,6 +197,54 @@ class PruebasConsola(unittest.TestCase):
         self.assertIn("violaciones", texto)
         self.assertIn("ya_asignado", texto)
 
+    def test_evaluacion_de_desempeno(self) -> None:
+        base = _base()
+        base["api_evaluacion"] = {
+            "emp": "e01",
+            "clases": ["alto_desempeno"],
+            "tendencia": "estable",
+            "promedio": 90,
+            "recomendaciones": ["mantener_ritmo"],
+        }
+        cliente = ClienteFalso(base)
+        salida = self._consola(cliente, ["6", "1", "e01", "2026-12-01", "0", "0"])
+        texto = "\n".join(salida)
+        self.assertIn("alto_desempeno", texto)
+        self.assertIn("mantener_ritmo", texto)
+
+    def test_listar_tareas(self) -> None:
+        base = _base()
+        base["api_listar_tareas"] = [
+            {"id": "t01", "descripcion": "Inspeccion", "habilidad": "mantenimiento_preventivo",
+             "horas": 4.0, "prioridad": "alta", "estado": "pendiente"}
+        ]
+        cliente = ClienteFalso(base)
+        salida = self._consola(cliente, ["7", "1", "todas", "0", "0"])
+        self.assertIn("Inspeccion", "\n".join(salida))
+
+    def test_nomina_semanal(self) -> None:
+        base = _base()
+        base["api_nomina_semana"] = {
+            "empleados": [
+                {"emp": "e07", "nomina": {"normales": 8, "extras": 0, "nocturnas": 0,
+                                          "pago_normal": 88, "pago_extra": 0, "recargo": 0, "total": 88}}
+            ],
+            "total": 88,
+        }
+        cliente = ClienteFalso(base)
+        salida = self._consola(cliente, ["8", "5", "2026-12-21", "0", "0"])
+        texto = "\n".join(salida)
+        self.assertIn("e07", texto)
+        self.assertIn("Total: 88", texto)
+
+    def test_aviso_parametros_no_persistentes(self) -> None:
+        base = _base()
+        base["api_parametros_desempeno"] = [{"nombre": "ventana", "valor": 3}]
+        base["api_establecer_parametro_desempeno"] = {"nombre": "ventana", "valor": 3}
+        cliente = ClienteFalso(base)
+        salida = self._consola(cliente, ["6", "8", "2", "ventana", "3", "0", "0", "0"])
+        self.assertIn("NO se guardan", "\n".join(salida))
+
 
 if __name__ == "__main__":
     unittest.main()
