@@ -1,0 +1,767 @@
+"""Consola de gestion de Recursos Humanos (Fase 9).
+
+Solo contiene menus, lectura/validacion de formato y presentacion. Toda la
+logica de negocio vive en Prolog y se invoca a traves de ``puente.llamar``
+(D1). El cliente, la entrada y la salida son inyectables para poder probar los
+menus sin teclado (D7).
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import Any, Callable, Sequence
+
+import entrada as ent
+import puente
+import tablas
+
+Entrada = Callable[[], str]
+Salida = Callable[[str], None]
+
+
+# ===============================================================
+# Traduccion de errores de negocio (D8)
+# ===============================================================
+MENSAJES_ERROR: dict[str, str] = {
+    # Contrato y entrada
+    "sin_resultado": "No hay resultados para esa consulta.",
+    "error_interno": "El motor Prolog fallo de forma inesperada.",
+    "valor_invalido": "El valor enviado no es valido.",
+    "fecha_invalida": "La fecha no es valida (usa AAAA-MM-DD).",
+    "periodo_invalido": "El periodo no es valido (usa AAAA-MM).",
+    "campo_desconocido": "Ese campo no se puede modificar.",
+    # Empleados, cargos y departamentos
+    "id_duplicado": "Ya existe un registro con ese identificador.",
+    "id_invalido": "El identificador no es valido.",
+    "nombre_invalido": "El nombre no es valido.",
+    "descripcion_invalida": "La descripcion no es valida.",
+    "salario_invalido": "El salario debe ser un numero positivo.",
+    "empleado_inexistente": "El empleado no existe.",
+    "cargo_inexistente": "El cargo no existe.",
+    "cargo_duplicado": "Ese cargo ya existe.",
+    "cargo_en_uso": "No se puede borrar el cargo: hay empleados que lo usan.",
+    "max_horas_invalido": "El maximo de horas debe estar entre 1 y 168.",
+    "descanso_invalido": "El descanso debe estar entre 0 y 24 horas.",
+    "nivel_invalido": "El nivel debe ser un entero entre 1 y 4.",
+    "depto_inexistente": "El departamento no existe.",
+    "depto_duplicado": "Ese departamento ya existe.",
+    "depto_en_uso": "No se puede borrar el departamento: tiene empleados.",
+    "depto_inconsistente": "El departamento no tiene un jefe coherente.",
+    "jefe_de_departamento": "Ese empleado ya es jefe de otro departamento.",
+    "empleado_no_pertenece_a_depto": "El empleado no pertenece a ese departamento.",
+    # Jerarquia y aprobaciones
+    "mismo_empleado": "Un empleado no puede ser su propio jefe.",
+    "ciclo_jerarquia": "Esa asignacion crearia un ciclo en la jerarquia.",
+    "nivel_jefe_insuficiente": "El jefe propuesto no tiene un nivel superior.",
+    "nivel_incompatible": "El nivel del cargo es incompatible con la jerarquia.",
+    "tiene_subordinados": "El empleado tiene subordinados; reasignalos antes.",
+    # Certificaciones y ausencias
+    "certificacion_duplicada": "El empleado ya tiene esa certificacion.",
+    "certificacion_inexistente": "El empleado no tiene esa certificacion.",
+    "ausencia_inexistente": "No existe una ausencia que empiece en esa fecha.",
+    "ausencia_solapada": "La ausencia se solapa con otra del mismo empleado.",
+    "tipo_ausencia_invalido": "El tipo de ausencia no es valido.",
+    "rango_invalido": "La fecha final no puede ser anterior a la inicial.",
+    # Turnos y restricciones
+    "turno_inexistente": "El turno no existe.",
+    "turno_invalido": "El turno no es valido.",
+    "dia_invalido": "El dia de la semana no es valido.",
+    "cobertura_invalida": "La cobertura minima debe ser un entero positivo.",
+    "peso_invalido": "El peso de la preferencia debe estar entre -5 y 5.",
+    "asignacion_inexistente": "No existe esa asignacion.",
+    "asignacion_rechazada": "La asignacion no cumple las restricciones.",
+    "slot_invalido": "El puesto consultado no es valido.",
+    "plan_invalido": "El plan recibido no es valido.",
+    "plan_inconsistente": "El plan incumple restricciones.",
+    "planificacion_excedida": "La planificacion supero el limite de tiempo.",
+    # Desempeno
+    "puntuacion_duplicada": "Ya hay una puntuacion para ese periodo.",
+    "puntuacion_inexistente": "No hay puntuacion para ese periodo.",
+    "parametro_desconocido": "El parametro de desempeno no existe.",
+    "parametro_invalido": "El valor del parametro no es valido.",
+    "parametros_incoherentes": "Los parametros de desempeno son incoherentes.",
+    "objetivo_invalido": "El objetivo de la certificacion no es valido.",
+    # Tareas y asignacion inteligente
+    "tarea_inexistente": "La tarea no existe.",
+    "tarea_no_asignable": "La tarea no esta pendiente o ya tiene responsable.",
+    "tarea_ya_asignada": "La tarea ya tiene un responsable.",
+    "tarea_en_progreso": "No se puede borrar una tarea en progreso.",
+    "estado_invalido": "El estado de la tarea no es valido.",
+    "prioridad_invalida": "La prioridad de la tarea no es valida.",
+    "horas_invalidas": "Las horas deben ser un numero positivo.",
+    "habilidad_invalida": "La habilidad no es valida.",
+    "habilidad_inexistente": "El empleado no tiene esa habilidad.",
+    "nivel_habilidad_invalido": "El nivel de habilidad no es valido.",
+    "asignacion_tarea_rechazada": "El empleado no puede recibir esa tarea.",
+    "parametro_asignacion_desconocido": "El parametro de asignacion no existe.",
+    "parametro_asignacion_invalido": "El valor del parametro de asignacion no es valido.",
+    "parametros_asignacion_incoherentes": "Los parametros de asignacion son incoherentes.",
+    "sugerencia_invalida": "La sugerencia de asignacion no es valida.",
+    # Metricas y nomina
+    "parametro_nomina_invalido": "El parametro de nomina no es valido.",
+    # Persistencia
+    "archivo_inexistente": "El archivo de estado no existe.",
+    "archivo_ilegible": "No se pudo leer el archivo de estado.",
+    "estado_corrupto": "El archivo de estado esta corrupto.",
+    "clave_duplicada": "El archivo de estado tiene claves duplicadas.",
+    "referencia_rota": "El archivo de estado tiene referencias rotas.",
+}
+
+
+def traducir_error(error: puente.ErrorRRHH) -> str:
+    """Devuelve el mensaje en espanol de un error de negocio."""
+    base = MENSAJES_ERROR.get(error.codigo)
+    detalle = (error.detalle or "").strip()
+    if base:
+        return f"{base} [{detalle}]" if detalle else base
+    if error.mensaje:
+        return error.mensaje
+    return detalle or error.codigo
+
+
+# ===============================================================
+# Consola
+# ===============================================================
+class Consola:
+    """Bucle principal y menus de la aplicacion."""
+
+    def __init__(
+        self,
+        cliente: Any = puente,
+        entrada: Entrada = input,
+        salida: Salida = print,
+    ) -> None:
+        self.cliente = cliente
+        self._entrada = entrada
+        self._salida = salida
+
+    # ---- utilidades de E/S ------------------------------------
+    def _decir(self, texto: str = "") -> None:
+        self._salida(texto)
+
+    def _texto(self, mensaje: str, defecto: str | None = None) -> str:
+        return ent.pedir_texto(mensaje, entrada=self._entrada, salida=self._salida, defecto=defecto)
+
+    def _entero(self, mensaje: str, minimo: int | None = None, maximo: int | None = None) -> int:
+        return ent.pedir_entero(
+            mensaje, entrada=self._entrada, salida=self._salida, minimo=minimo, maximo=maximo
+        )
+
+    def _numero(self, mensaje: str, minimo: float | None = None) -> float:
+        return ent.pedir_numero(
+            mensaje, entrada=self._entrada, salida=self._salida, minimo=minimo
+        )
+
+    def _fecha(self, mensaje: str = "Fecha (AAAA-MM-DD):") -> str:
+        return ent.pedir_fecha(mensaje, entrada=self._entrada, salida=self._salida)
+
+    def _periodo(self, mensaje: str = "Periodo (AAAA-MM):") -> str:
+        return ent.pedir_periodo(mensaje, entrada=self._entrada, salida=self._salida)
+
+    def _opcion(self, mensaje: str, opciones: Sequence[str]) -> str:
+        return ent.pedir_opcion(mensaje, opciones, entrada=self._entrada, salida=self._salida)
+
+    def _confirmar(self, mensaje: str) -> bool:
+        return ent.confirmar(mensaje, entrada=self._entrada, salida=self._salida)
+
+    def _llamar(self, predicado: str, *args: Any) -> Any:
+        return self.cliente.llamar(predicado, *args)
+
+    def _pintar(self, tabla: str) -> None:
+        self._decir(tabla if tabla else "(sin datos)")
+
+    # ---- errores ----------------------------------------------
+    def _error(self, error: Exception) -> None:
+        if isinstance(error, puente.ErrorRRHH):
+            self._decir(f"Error: {traducir_error(error)}")
+        else:
+            self._decir(f"Error del puente: {error}")
+
+    # ---- catalogos de apoyo -----------------------------------
+    def _turnos(self) -> list[str]:
+        return [fila["turno"] for fila in self._llamar("api_catalogo_turnos")]
+
+    def _dias(self) -> list[str]:
+        return list(self._llamar("api_catalogo_dias"))
+
+    def _tipos_ausencia(self) -> list[str]:
+        return list(self._llamar("api_catalogo_tipos_ausencia"))
+
+    def _elegir_turno(self, mensaje: str = "Turno:") -> str:
+        return self._opcion(mensaje, self._turnos())
+
+    def _elegir_dia(self, mensaje: str = "Dia:") -> str:
+        return self._opcion(mensaje, self._dias())
+
+    # ---- arranque/cierre --------------------------------------
+    def ejecutar(self) -> None:
+        """Muestra la portada y entra en el bucle principal."""
+        try:
+            self._bienvenida()
+            while True:
+                try:
+                    self._menu_principal()
+                    break
+                except ent.EntradaCancelada:
+                    break
+                except KeyboardInterrupt:
+                    self._decir("")
+                    if self._confirmar("¿Salir de la aplicacion?"):
+                        break
+                    self._decir("Continuando.")
+        finally:
+            self._cerrar()
+
+    def _bienvenida(self) -> None:
+        self._decir("=" * 60)
+        self._decir("  Sistema de Gestion de Recursos Humanos")
+        self._decir("=" * 60)
+        try:
+            version = self._llamar("api_version")
+            ruta = self._llamar("api_ruta_estado")
+            resumen = self._llamar("api_resumen")
+        except (puente.ErrorRRHH, puente.ErrorPuente) as error:
+            self._error(error)
+            self._decir("No se pudo consultar el estado inicial.")
+            return
+        self._decir(f"SWI-Prolog {version.get('swipl', '?')}")
+        self._decir(f"Estado: {ruta.get('ruta', '?')}")
+        self._decir(
+            "Datos: {empleados} empleados, {deptos} departamentos, {cargos} cargos, "
+            "{tareas} tareas".format(**resumen)
+        )
+        self._decir("")
+
+    def _cerrar(self) -> None:
+        self._decir("")
+        self._decir("Guardando estado...")
+        try:
+            self.cliente.cerrar()
+        except puente.ErrorRRHH as error:
+            self._decir(f"No se pudo guardar: {traducir_error(error)}")
+            self._decir("Los cambios no se guardaron.")
+        except puente.ErrorPuente as error:
+            self._decir(f"No se pudo cerrar el puente: {error}")
+        else:
+            self._decir("Estado guardado. Hasta pronto.")
+
+    # ---- menus -------------------------------------------------
+    def _menu_principal(self) -> None:
+        opciones = {
+            "1": ("Empleados, cargos y departamentos", self._menu_empleados),
+            "2": ("Jerarquia y aprobaciones", self._menu_jerarquia),
+            "3": ("Certificaciones y ausencias", self._menu_certificaciones),
+            "4": ("Turnos y restricciones", self._menu_turnos),
+            "5": ("Planificador de turnos", self._menu_planificador),
+            "6": ("Desempeno", self._menu_desempeno),
+            "7": ("Tareas y asignacion inteligente", self._menu_tareas),
+            "8": ("Metricas y nomina", self._menu_metricas),
+            "9": ("Sistema y persistencia", self._menu_sistema),
+        }
+        while True:
+            self._decir("")
+            self._decir("--- Menu principal ---")
+            for clave, (titulo, _) in opciones.items():
+                self._decir(f"  {clave}. {titulo}")
+            self._decir("  0. Salir")
+            eleccion = self._opcion("Opcion:", list(opciones) + ["0"])
+            if eleccion == "0":
+                raise ent.EntradaCancelada
+            self._submenu(eleccion, opciones[eleccion][1])
+
+    def _submenu(self, clave: str, metodo: Callable[[], None]) -> None:
+        """Ejecuta un submenu; los errores no rompen el bucle."""
+        # Cada metodo de submenu gestiona su propio bucle. Este envoltorio
+        # centraliza la captura de cancelaciones y de Ctrl+C.
+        while True:
+            try:
+                metodo()
+                return
+            except ent.EntradaCancelada:
+                return
+            except KeyboardInterrupt:
+                self._decir("")
+                self._decir("Operacion cancelada.")
+            except (puente.ErrorRRHH, puente.ErrorPuente) as error:
+                self._error(error)
+                return
+
+    def _menu(self, titulo: str, opciones: Sequence[tuple[str, str]]) -> str:
+        """Muestra un submenu y devuelve la opcion elegida (0 = volver)."""
+        self._decir("")
+        self._decir(f"--- {titulo} ---")
+        for clave, texto in opciones:
+            self._decir(f"  {clave}. {texto}")
+        self._decir("  0. Volver")
+        return self._opcion("Opcion:", [clave for clave, _ in opciones] + ["0"])
+
+    def _bucle(self, titulo: str, opciones: Sequence[tuple[str, str, Callable[[], None]]]) -> None:
+        mapa = {clave: accion for clave, _, accion in opciones}
+        while True:
+            eleccion = self._menu(titulo, [(clave, texto) for clave, texto, _ in opciones])
+            if eleccion == "0":
+                return
+            try:
+                mapa[eleccion]()
+            except ent.EntradaCancelada:
+                self._decir("Operacion cancelada.")
+            except (puente.ErrorRRHH, puente.ErrorPuente) as error:
+                self._error(error)
+
+    # ===========================================================
+    # 1. Empleados, cargos y departamentos
+    # ===========================================================
+    def _menu_empleados(self) -> None:
+        self._bucle(
+            "Empleados, cargos y departamentos",
+            [
+                ("1", "Listar empleados", self._empleados_listar),
+                ("2", "Ver un empleado", self._empleado_ver),
+                ("3", "Buscar por nombre", self._empleados_buscar),
+                ("4", "Filtrar por departamento", self._empleados_depto),
+                ("5", "Filtrar por cargo", self._empleados_cargo),
+                ("6", "Alta de empleado", self._empleado_alta),
+                ("7", "Modificar empleado", self._empleado_modificar),
+                ("8", "Baja de empleado", self._empleado_baja),
+                ("9", "Gestion de cargos", self._menu_cargos),
+                ("10", "Gestion de departamentos", self._menu_deptos),
+            ],
+        )
+
+    def _empleados_listar(self) -> None:
+        self._pintar(tablas.tabla_empleados(self._llamar("api_listar_empleados")))
+
+    def _empleado_ver(self) -> None:
+        datos = self._llamar("api_ver_empleado", self._texto("Id del empleado:"))
+        self._pintar(tablas.tabla_empleados([datos]))
+
+    def _empleados_buscar(self) -> None:
+        fragmento = self._texto("Texto a buscar (vacio lista todos):", defecto="")
+        self._pintar(tablas.tabla_empleados(self._llamar("api_buscar_empleados", fragmento)))
+
+    def _empleados_depto(self) -> None:
+        depto = self._texto("Departamento:")
+        self._pintar(tablas.tabla_empleados(self._llamar("api_empleados_de_depto", depto)))
+
+    def _empleados_cargo(self) -> None:
+        cargo = self._texto("Cargo:")
+        self._pintar(tablas.tabla_empleados(self._llamar("api_empleados_de_cargo", cargo)))
+
+    def _empleado_alta(self) -> None:
+        datos = self._llamar(
+            "api_agregar_empleado",
+            self._texto("Id:"),
+            self._texto("Nombre:"),
+            self._texto("Cargo:"),
+            self._texto("Departamento:"),
+            self._numero("Salario:", minimo=0),
+            self._fecha("Fecha de ingreso (AAAA-MM-DD):"),
+        )
+        self._decir("Empleado creado:")
+        self._pintar(tablas.tabla_empleados([datos]))
+
+    def _empleado_modificar(self) -> None:
+        ident = self._texto("Id del empleado:")
+        campo = self._opcion(
+            "Campo a modificar:", ["nombre", "cargo", "depto", "salario", "ingreso"]
+        )
+        if campo == "salario":
+            valor = str(self._numero("Nuevo salario:", minimo=0))
+        elif campo == "ingreso":
+            valor = self._fecha("Nueva fecha de ingreso (AAAA-MM-DD):")
+        else:
+            valor = self._texto("Nuevo valor:")
+        datos = self._llamar("api_modificar_empleado", ident, campo, valor)
+        self._decir("Empleado modificado:")
+        self._pintar(tablas.tabla_empleados([datos]))
+
+    def _empleado_baja(self) -> None:
+        ident = self._texto("Id del empleado a dar de baja:")
+        if not self._confirmar(f"¿Seguro que quieres dar de baja a {ident}?"):
+            self._decir("Operacion cancelada.")
+            return
+        datos = self._llamar("api_eliminar_empleado", ident)
+        self._decir(f"Empleado dado de baja: {datos.get('eliminado', ident)}")
+
+    def _menu_cargos(self) -> None:
+        self._bucle(
+            "Cargos",
+            [
+                ("1", "Listar cargos", self._cargos_listar),
+                ("2", "Alta de cargo", self._cargo_alta),
+                ("3", "Modificar cargo", self._cargo_modificar),
+                ("4", "Eliminar cargo", self._cargo_eliminar),
+            ],
+        )
+
+    def _cargos_listar(self) -> None:
+        self._pintar(tablas.tabla_cargos(self._llamar("api_listar_cargos")))
+
+    def _cargo_alta(self) -> None:
+        datos = self._llamar(
+            "api_agregar_cargo",
+            self._texto("Nombre del cargo:"),
+            self._numero("Maximo de horas semanales:", minimo=0),
+            self._numero("Horas de descanso:", minimo=0),
+            self._entero("Nivel (1-4):", minimo=1, maximo=4),
+        )
+        self._decir("Cargo creado:")
+        self._pintar(tablas.tabla_cargos([datos]))
+
+    def _cargo_modificar(self) -> None:
+        nombre = self._texto("Nombre del cargo:")
+        campo = self._opcion("Campo a modificar:", ["max_horas", "descanso", "nivel"])
+        if campo == "nivel":
+            valor = str(self._entero("Nuevo nivel (1-4):", minimo=1, maximo=4))
+        else:
+            valor = str(self._numero("Nuevo valor:", minimo=0))
+        datos = self._llamar("api_modificar_cargo", nombre, campo, valor)
+        self._decir("Cargo modificado:")
+        self._pintar(tablas.tabla_cargos([datos]))
+
+    def _cargo_eliminar(self) -> None:
+        nombre = self._texto("Nombre del cargo:")
+        if not self._confirmar(f"¿Seguro que quieres eliminar el cargo {nombre}?"):
+            self._decir("Operacion cancelada.")
+            return
+        self._llamar("api_eliminar_cargo", nombre)
+        self._decir(f"Cargo eliminado: {nombre}")
+
+    def _menu_deptos(self) -> None:
+        self._bucle(
+            "Departamentos",
+            [
+                ("1", "Listar departamentos", self._deptos_listar),
+                ("2", "Alta de departamento", self._depto_alta),
+                ("3", "Eliminar departamento", self._depto_eliminar),
+            ],
+        )
+
+    def _deptos_listar(self) -> None:
+        self._pintar(tablas.tabla_deptos(self._llamar("api_listar_deptos")))
+
+    def _depto_alta(self) -> None:
+        datos = self._llamar(
+            "api_agregar_depto", self._texto("Nombre del departamento:"), self._texto("Id del jefe:")
+        )
+        self._decir("Departamento creado:")
+        self._pintar(tablas.tabla_deptos([datos]))
+
+    def _depto_eliminar(self) -> None:
+        nombre = self._texto("Nombre del departamento:")
+        if not self._confirmar(f"¿Seguro que quieres eliminar el departamento {nombre}?"):
+            self._decir("Operacion cancelada.")
+            return
+        self._llamar("api_eliminar_depto", nombre)
+        self._decir(f"Departamento eliminado: {nombre}")
+
+    # ===========================================================
+    # 2. Jerarquia y aprobaciones
+    # ===========================================================
+    def _menu_jerarquia(self) -> None:
+        self._bucle(
+            "Jerarquia y aprobaciones",
+            [
+                ("1", "Cadena de mando", self._jerarquia_cadena),
+                ("2", "Subordinados", self._jerarquia_subordinados),
+                ("3", "¿Puede aprobar?", self._jerarquia_puede),
+                ("4", "Quien puede aprobar", self._jerarquia_quien),
+                ("5", "Asignar jefe", self._jerarquia_asignar),
+                ("6", "Quitar jefe", self._jerarquia_quitar),
+            ],
+        )
+
+    def _jerarquia_cadena(self) -> None:
+        self._pintar(tablas.tabla_personas(self._llamar("api_cadena_de_mando", self._texto("Id del empleado:"))))
+
+    def _jerarquia_subordinados(self) -> None:
+        self._pintar(tablas.tabla_personas(self._llamar("api_subordinados", self._texto("Id del jefe:"))))
+
+    def _jerarquia_puede(self) -> None:
+        datos = self._llamar(
+            "api_puede_aprobar",
+            self._texto("Id del aprobador:"),
+            self._texto("Id del solicitante:"),
+            self._texto("Tipo de solicitud:"),
+        )
+        self._decir("Puede aprobar." if datos.get("puede") else "No puede aprobar.")
+        if datos.get("motivo"):
+            self._decir(f"Motivo: {datos['motivo']}")
+
+    def _jerarquia_quien(self) -> None:
+        datos = self._llamar(
+            "api_quien_puede_aprobar", self._texto("Id del solicitante:"), self._texto("Tipo de solicitud:")
+        )
+        self._pintar(tablas.tabla_personas(datos))
+
+    def _jerarquia_asignar(self) -> None:
+        datos = self._llamar(
+            "api_asignar_jefe", self._texto("Id del empleado:"), self._texto("Id del nuevo jefe:")
+        )
+        self._decir(f"{datos.get('emp')} ahora responde ante {datos.get('jefe')}.")
+
+    def _jerarquia_quitar(self) -> None:
+        datos = self._llamar("api_quitar_jefe", self._texto("Id del empleado:"))
+        self._decir(f"{datos.get('emp')} ya no tiene jefe directo.")
+
+    # ===========================================================
+    # 3. Certificaciones y ausencias
+    # ===========================================================
+    def _menu_certificaciones(self) -> None:
+        self._bucle(
+            "Certificaciones y ausencias",
+            [
+                ("1", "Alertas de certificaciones", self._alertas),
+                ("2", "Listar certificaciones de un empleado", self._certs_listar),
+                ("3", "Agregar certificacion", self._certs_agregar),
+                ("4", "Renovar certificacion", self._certs_renovar),
+                ("5", "Eliminar certificacion", self._certs_eliminar),
+                ("6", "Listar ausencias de un empleado", self._ausencias_listar),
+                ("7", "Agregar ausencia", self._ausencias_agregar),
+                ("8", "Eliminar ausencia", self._ausencias_eliminar),
+                ("9", "Tipos de ausencia", self._ausencias_tipos),
+            ],
+        )
+
+    def _alertas(self) -> None:
+        self._pintar(tablas.tabla_alertas(self._llamar("api_alertas", self._fecha("Fecha de referencia (AAAA-MM-DD):"))))
+
+    def _certs_listar(self) -> None:
+        self._pintar(tablas.tabla_certificaciones(self._llamar("api_listar_certificaciones", self._texto("Id del empleado:"))))
+
+    def _certs_agregar(self) -> None:
+        datos = self._llamar(
+            "api_agregar_certificacion",
+            self._texto("Id del empleado:"),
+            self._texto("Nombre de la certificacion:"),
+            self._fecha("Fecha de vencimiento (AAAA-MM-DD):"),
+        )
+        self._decir(f"Certificacion registrada; vence el {datos.get('vence')}.")
+
+    def _certs_renovar(self) -> None:
+        datos = self._llamar(
+            "api_renovar_certificacion",
+            self._texto("Id del empleado:"),
+            self._texto("Nombre de la certificacion:"),
+            self._fecha("Nueva fecha de vencimiento (AAAA-MM-DD):"),
+        )
+        self._decir(f"Certificacion renovada; vence el {datos.get('vence')}.")
+
+    def _certs_eliminar(self) -> None:
+        emp = self._texto("Id del empleado:")
+        cert = self._texto("Nombre de la certificacion:")
+        if not self._confirmar(f"¿Eliminar la certificacion {cert} de {emp}?"):
+            self._decir("Operacion cancelada.")
+            return
+        self._llamar("api_eliminar_certificacion", emp, cert)
+        self._decir("Certificacion eliminada.")
+
+    def _ausencias_listar(self) -> None:
+        self._pintar(tablas.tabla_ausencias(self._llamar("api_listar_ausencias", self._texto("Id del empleado:"))))
+
+    def _ausencias_agregar(self) -> None:
+        datos = self._llamar(
+            "api_agregar_ausencia",
+            self._texto("Id del empleado:"),
+            self._opcion("Tipo de ausencia:", self._tipos_ausencia()),
+            self._fecha("Fecha de inicio (AAAA-MM-DD):"),
+            self._fecha("Fecha de fin (AAAA-MM-DD):"),
+        )
+        self._decir(f"Ausencia registrada: {datos.get('tipo')} ({datos.get('inicio')} a {datos.get('fin')}).")
+
+    def _ausencias_eliminar(self) -> None:
+        emp = self._texto("Id del empleado:")
+        inicio = self._fecha("Fecha de inicio de la ausencia (AAAA-MM-DD):")
+        if not self._confirmar(f"¿Eliminar la ausencia de {emp} que empieza el {inicio}?"):
+            self._decir("Operacion cancelada.")
+            return
+        self._llamar("api_eliminar_ausencia", emp, inicio)
+        self._decir("Ausencia eliminada.")
+
+    def _ausencias_tipos(self) -> None:
+        for tipo in self._tipos_ausencia():
+            self._decir(f"- {tipo}")
+
+    # ===========================================================
+    # 4. Turnos y restricciones
+    # ===========================================================
+    def _menu_turnos(self) -> None:
+        self._bucle(
+            "Turnos y restricciones",
+            [
+                ("1", "Catalogo de turnos", self._turnos_catalogo),
+                ("2", "Dias de la semana", self._turnos_dias),
+                ("3", "Cobertura requerida", self._cobertura_listar),
+                ("4", "Establecer cobertura", self._cobertura_establecer),
+                ("5", "Eliminar cobertura", self._cobertura_eliminar),
+                ("6", "Disponibilidad de un empleado", self._disponibilidad_listar),
+                ("7", "Agregar disponibilidad", self._disponibilidad_agregar),
+                ("8", "Eliminar disponibilidad", self._disponibilidad_eliminar),
+                ("9", "Preferencias de un empleado", self._preferencias_listar),
+                ("10", "Establecer preferencia", self._preferencia_establecer),
+                ("11", "Eliminar preferencia", self._preferencia_eliminar),
+                ("12", "Asignaciones de una semana", self._asignaciones_listar),
+                ("13", "Agregar asignacion", self._asignacion_agregar),
+                ("14", "Eliminar asignacion", self._asignacion_eliminar),
+                ("15", "¿Puede asignarse?", self._puede_asignarse),
+                ("16", "Motivos de rechazo", self._motivos_rechazo),
+            ],
+        )
+
+    def _turnos_catalogo(self) -> None:
+        filas = [
+            [t.get("turno", ""), f"{t.get('inicio')}:00", f"{t.get('fin')}:00", t.get("nocturno", "")]
+            for t in self._llamar("api_catalogo_turnos")
+        ]
+        self._pintar(tablas.formatear_tabla(["turno", "inicio", "fin", "nocturno"], filas))
+
+    def _turnos_dias(self) -> None:
+        self._decir(", ".join(self._dias()))
+
+    def _cobertura_listar(self) -> None:
+        self._pintar(tablas.tabla_cobertura(self._llamar("api_cobertura")))
+
+    def _cobertura_establecer(self) -> None:
+        datos = self._llamar(
+            "api_establecer_cobertura",
+            self._texto("Departamento:"),
+            self._elegir_turno(),
+            self._entero("Minimo de empleados:", minimo=1),
+        )
+        self._decir(f"Cobertura: {datos.get('depto')} / {datos.get('turno')} = {datos.get('min')}")
+
+    def _cobertura_eliminar(self) -> None:
+        depto = self._texto("Departamento:")
+        turno = self._elegir_turno()
+        if not self._confirmar(f"¿Eliminar la cobertura de {depto} en {turno}?"):
+            self._decir("Operacion cancelada.")
+            return
+        self._llamar("api_eliminar_cobertura", depto, turno)
+        self._decir("Cobertura eliminada.")
+
+    def _disponibilidad_listar(self) -> None:
+        self._pintar(tablas.tabla_disponibilidad(self._llamar("api_disponibilidad", self._texto("Id del empleado:"))))
+
+    def _disponibilidad_agregar(self) -> None:
+        datos = self._llamar(
+            "api_agregar_disponibilidad",
+            self._texto("Id del empleado:"),
+            self._elegir_dia(),
+            self._elegir_turno(),
+        )
+        self._decir(f"Disponibilidad agregada: {datos.get('dia')} / {datos.get('turno')}.")
+
+    def _disponibilidad_eliminar(self) -> None:
+        emp = self._texto("Id del empleado:")
+        dia = self._elegir_dia()
+        turno = self._elegir_turno()
+        self._llamar("api_eliminar_disponibilidad", emp, dia, turno)
+        self._decir("Disponibilidad eliminada.")
+
+    def _preferencias_listar(self) -> None:
+        self._pintar(tablas.tabla_preferencias(self._llamar("api_preferencias", self._texto("Id del empleado:"))))
+
+    def _preferencia_establecer(self) -> None:
+        datos = self._llamar(
+            "api_establecer_preferencia",
+            self._texto("Id del empleado:"),
+            self._elegir_turno(),
+            self._entero("Peso (-5 a 5):", minimo=-5, maximo=5),
+        )
+        self._decir(f"Preferencia guardada: {datos.get('turno')} = {datos.get('peso')}.")
+
+    def _preferencia_eliminar(self) -> None:
+        emp = self._texto("Id del empleado:")
+        turno = self._elegir_turno()
+        self._llamar("api_eliminar_preferencia", emp, turno)
+        self._decir("Preferencia eliminada.")
+
+    def _asignaciones_listar(self) -> None:
+        self._pintar(tablas.tabla_asignaciones(self._llamar("api_asignaciones", self._fecha("Semana (cualquier dia, AAAA-MM-DD):"))))
+
+    def _asignacion_agregar(self) -> None:
+        datos = self._llamar(
+            "api_agregar_asignacion",
+            self._texto("Id del empleado:"),
+            self._fecha("Fecha (AAAA-MM-DD):"),
+            self._elegir_turno(),
+        )
+        self._decir(f"Asignacion agregada: {datos.get('emp')} {datos.get('fecha')} {datos.get('turno')}.")
+
+    def _asignacion_eliminar(self) -> None:
+        emp = self._texto("Id del empleado:")
+        fecha = self._fecha("Fecha (AAAA-MM-DD):")
+        turno = self._elegir_turno()
+        if not self._confirmar(f"¿Eliminar la asignacion de {emp} el {fecha} en {turno}?"):
+            self._decir("Operacion cancelada.")
+            return
+        self._llamar("api_eliminar_asignacion", emp, fecha, turno)
+        self._decir("Asignacion eliminada.")
+
+    def _puede_asignarse(self) -> None:
+        datos = self._llamar(
+            "api_puede_asignarse",
+            self._texto("Id del empleado:"),
+            self._fecha("Fecha (AAAA-MM-DD):"),
+            self._elegir_turno(),
+        )
+        if datos.get("puede"):
+            self._decir("El empleado puede cubrir ese turno.")
+        else:
+            self._decir("El empleado NO puede cubrir ese turno:")
+            for motivo in datos.get("motivos") or []:
+                self._decir(f"- {motivo}")
+
+    def _motivos_rechazo(self) -> None:
+        motivos = self._llamar(
+            "api_motivos_rechazo",
+            self._texto("Id del empleado:"),
+            self._fecha("Fecha (AAAA-MM-DD):"),
+            self._elegir_turno(),
+        )
+        if not motivos:
+            self._decir("No hay motivos de rechazo.")
+        else:
+            for motivo in motivos:
+                self._decir(f"- {motivo}")
+
+    # Placeholders de los pasos siguientes; se completan en el mismo modulo.
+    def _menu_planificador(self) -> None:  # pragma: no cover - paso 4
+        self._decir("Pendiente de implementar.")
+
+    def _menu_desempeno(self) -> None:  # pragma: no cover - paso 5
+        self._decir("Pendiente de implementar.")
+
+    def _menu_tareas(self) -> None:  # pragma: no cover - paso 5
+        self._decir("Pendiente de implementar.")
+
+    def _menu_metricas(self) -> None:  # pragma: no cover - paso 5
+        self._decir("Pendiente de implementar.")
+
+    def _menu_sistema(self) -> None:  # pragma: no cover - paso 6
+        self._decir("Pendiente de implementar.")
+
+
+def main() -> int:
+    """Punto de entrada: configura UTF-8, arranca el puente y la consola."""
+    for flujo in (sys.stdout, sys.stderr):
+        try:
+            flujo.reconfigure(encoding="utf-8")
+        except (AttributeError, OSError):
+            pass
+
+    try:
+        puente.iniciar()
+    except puente.ErrorPuente as error:
+        print(f"No se pudo iniciar el motor Prolog: {error}")
+        return 1
+
+    try:
+        Consola().ejecutar()
+    except KeyboardInterrupt:
+        print("\nInterrumpido.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
