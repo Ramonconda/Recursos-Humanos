@@ -6,3 +6,7 @@ data/
 *.pl~
 *.swp
 .DS_Store
+
+# Artefactos de Python
+__pycache__/
+*.pyc

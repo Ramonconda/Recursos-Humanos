@@ -742,9 +742,27 @@ test(ruta_estado) :-
 test(guardar_cargar_temporal) :-
     con_dir_temporal(api_guardar_cargar).
 
+test(iniciar_temporal) :-
+    con_dir_temporal(api_iniciar_temporal).
+
 :- end_tests(api_sistema).
 
 % ---- Ayudantes de sistema -------------------------------------
+
+api_iniciar_temporal(Dir) :-
+    ruta_en(Dir, 'estado_inicio.pl', Ruta),
+    setup_call_cleanup(
+        true,
+        sandbox((
+            api_iniciar(Ruta, R1),
+            api_ok(R1, D1),
+            get_dict(cargado, D1, false),
+            api_guardar(_),
+            api_iniciar(Ruta, R2),
+            api_ok(R2, D2),
+            get_dict(cargado, D2, true)
+        )),
+        restablecer_ruta_estado).
 
 api_guardar_cargar(Dir) :-
     ruta_en(Dir, 'estado_api.pl', Ruta),

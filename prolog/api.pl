@@ -1350,6 +1350,21 @@ api_establecer_parametro_asignacion_(Nombre0, Valor0, D) :-
 % 9. Sistema y persistencia
 % ===============================================================
 
+%% api_iniciar(+Ruta, -Resp)
+%% Fija la ruta del estado y carga el archivo si existe. Es el punto de
+%% entrada que usa puente.iniciar/2; no se expone en los menus.
+api_iniciar(Ruta0, Resp) :-
+    api_h_ejecutar(api_iniciar_(Ruta0, D), D, Resp).
+
+api_iniciar_(Ruta0, _{ruta: RutaS, cargado: Cargado}) :-
+    api_h_txt(Ruta0, RutaS),
+    establecer_ruta_estado(RutaS),
+    (   exists_file(RutaS)
+    ->  Cargado = true
+    ;   Cargado = false
+    ),
+    iniciar_base.
+
 api_guardar(Resp) :-
     api_h_ejecutar(api_guardar_(D), D, Resp).
 
