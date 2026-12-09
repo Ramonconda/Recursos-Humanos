@@ -276,11 +276,43 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 > nómina vuelven a sus valores por defecto al reiniciar (no se persisten).
 
 ### Fase 9: Interfaz de consola en Python
-1. Implementar `puente.py` sobre `janus_swi` (`consult` al arrancar, funciones auxiliares para `query`/`query_once` y captura de `PrologError`).
-2. Crear `prolog/api.pl` con los predicados fachada que usa la consola.
-3. Menú principal con submenús por módulo.
-4. Mostrar planes de turnos en formato tabla.
-5. Manejo de errores y validación de entrada.
+- [x] 1. `prolog/api.pl`: fachada `api_*/N` con contrato común de respuesta, aplanado de términos y planes/sugerencias pendientes en hechos dinámicos.
+- [x] 2. `python/puente.py`: arranque de Janus, localización de SWI, import perezoso, consultas, errores de negocio y normalización de tipos.
+- [x] 3. `python/entrada.py` y `python/tablas.py`: validación de entrada y presentación (tablas genéricas, plan semanal, listados).
+- [x] 4. `python/consola.py`: menú principal, nueve submenús, CRUD y consultas, planificación/replanificación, errores en español y confirmaciones.
+- [x] 5. Pruebas: `tests/test_api.pl` (82) y `tests/python/` (36), incluida la planificación real de la semana de referencia.
+
+> **Decisiones y estado (Fase 9):** se adopta D1–D8 del plan. Python es solo interfaz
+> y **solo** llama a predicados `api_*/N` (D1). Todas las funciones de la fachada
+> tienen éxito y devuelven `_{ok: true, datos: Datos}` o
+> `_{ok: false, error: _{codigo, mensaje, detalle}}` (D2); los errores de negocio
+> (`rrhh_error/1`) se traducen a ese contrato. `Datos` solo contiene listas,
+> diccionarios, cadenas, enteros y flotantes: los términos compuestos se aplanan
+> en la fachada (D3). Las entradas llegan como texto (`AAAA-MM-DD`, `AAAA-MM`, ids)
+> y la fachada valida **formato** y convierte sin reimplementar reglas (D4). Los
+> planes y sugerencias pendientes viven en hechos dinámicos y **no se persisten**;
+> confirmar o descartar los limpia (D5).
+>
+> Janus 1.0.0 no convierte términos compuestos a Python, de ahí el aplanado total;
+> además devuelve los booleanos Prolog como las cadenas `"true"`/`"false"`, que
+> `puente.normalizar` reconvierte a `bool` de forma recursiva (D6). El puente fija
+> `SWI_HOME_DIR` **antes** de importar `janus_swi` (en Windows, si no, el proceso
+> aborta) y localiza SWI por variable de entorno, `PATH` o rutas habituales; el
+> import es perezoso para poder probar el resto sin Prolog (D7). La consola inyecta
+> entrada/salida (`Consola(cliente, entrada, salida)`), traduce los errores al
+> español, pide confirmación en operaciones destructivas y guarda el estado al
+> salir (D8).
+>
+> **Pruebas:** `tests/test_api.pl` (82), `tests/python/test_puente.py` (11) y
+> `tests/python/test_consola.py` (25). La suite Prolog completa queda en **807
+> pruebas** en verde y las pruebas Python en **36**. La planificación real de la
+> semana `2026-12-21` produce 42 asignaciones sin huecos en ≈2,8 s.
+>
+> **Limitaciones conocidas (Fase 9):** consola de línea de comandos (sin interfaz
+> gráfica); el plan pendiente y las sugerencias se pierden al cerrar; los
+> parámetros de desempeño, asignación y nómina vuelven a su valor por defecto al
+> reiniciar; la planificación `clpfd` sigue siendo *best effort*; en Windows hace
+> falta `SWI_HOME_DIR` si `swipl` no está en el `PATH`.
 
 ### Fase 10: Pruebas, documentación y entrega
 1. Cobertura de pruebas `plunit` por módulo.

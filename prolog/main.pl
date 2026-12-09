@@ -27,3 +27,4 @@
 :- ensure_loaded('reglas/asignacion_tareas').
 :- ensure_loaded('reglas/metricas').
 :- ensure_loaded('persistencia').
+:- ensure_loaded('api').

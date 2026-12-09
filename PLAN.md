@@ -44,7 +44,8 @@ Demostrar un uso idiomático de Prolog:
 | 6. Evaluación de desempeño | **Completada** (CRUD de puntuaciones, parámetros, promedios/pendientes exactos, clasificación, candidato a ascenso, recomendaciones y evaluación consolidada; 514 pruebas en total) |
 | 7. Asignación inteligente de tareas | **Completada** (habilidades, asignaciones, carga, exclusiones, puntaje/ranking, mejor empleado, sugerencias voraces, persistencia y cascadas; 617 pruebas en total) |
 | 8. Métricas y nómina | **Completada** (horas/equidad, parámetros de nómina, nómina de empleado/semana/mes, ausentismo, cobertura, violaciones evitadas e indicadores consolidados; 725 pruebas en total) |
-| 9 a 10 | Pendientes |
+| 9. Interfaz de consola en Python | **Completada** (fachada `api.pl`, puente Janus, consola con 9 submenús, tablas, validación y traducción de errores; 807 pruebas Prolog + 36 pruebas Python) |
+| 10. Pruebas, documentación y entrega | Pendiente |
 
 **Decisiones de diseño tomadas hasta ahora**
 - `empleado/6` incluye `FechaIngreso` (RF-01.1) y `tarea/6` incluye `Estado` (RF-01.3). Las fechas se representan como `date(Año, Mes, Día)`.
@@ -83,6 +84,10 @@ Demostrar un uso idiomático de Prolog:
 - **Fase 8 (D13-D16):** el ausentismo usa rango inclusivo y `DiasPosibles` cuenta los pares (empleado, día) con ingreso previo (D13). La cobertura suma `min(Min, Cubiertos)` por celda, de modo que el exceso no compensa huecos (D14), y devuelve desglose por departamento y necesidades incompletas. `violaciones_evitadas_semana/2` delega en `violaciones_evitadas/3` con `Plan = []` y añade `total-Total` a las siete causas (D15). El consolidado tiene la forma estable `indicadores(Semana, Horas, Equidad, Nomina, Ausentismo, Cobertura, Violaciones)` (D16).
 - **Fase 8 (desviación documentada):** el ejemplo de equidad del plan (`[36, 44]`, media 40, varianza 16, desviación 4) no es alcanzable con el catálogo de turnos de 8 h; las pruebas usan `[32, 40]`, con la misma varianza y desviación. Es el único cambio respecto a los ejemplos del plan. `indicadores_semana/2` tarda ≈1,3 ms (≈11 000 inferencias) sobre el seed con la semana completa planificada.
 - **Limitaciones Fase 8:** la jornada es global y no por cargo (D6); las ausencias no descuentan horas ni nómina; el recargo nocturno se aplica al turno completo (no por horas dentro de la franja nocturna) y las tareas no se pagan; `nomina_mes/3` recorre todas las semanas con asignaciones del empleado, por lo que su coste crece con el historial. Los parámetros de nómina vuelven a sus valores por defecto al reiniciar (no se persisten).
+- **Fase 9 (D1-D5):** Python es solo interfaz: no contiene reglas de negocio y **solo** llama a predicados `api_*/N` de `prolog/api.pl` (D1). Todas las funciones de la fachada **tienen éxito** y devuelven un diccionario `_{ok: true, datos: Datos}` o `_{ok: false, error: _{codigo, mensaje, detalle}}` (D2); los errores de negocio (antes `rrhh_error/1`) se traducen a ese contrato y los fallos técnicos se distinguen por `codigo`. `Datos` solo contiene listas, diccionarios, cadenas, enteros y flotantes: fechas, motivos, asignaciones y violaciones se **aplanan** en la fachada (D3). Las entradas llegan como texto (`AAAA-MM-DD`, `AAAA-MM`, ids) y la fachada valida **formato** y convierte, sin reimplementar reglas (D4). Los planes y sugerencias pendientes viven en hechos dinámicos de `api.pl` y **no se persisten**; confirmar o descartar los limpia (D5).
+- **Fase 9 (D6-D8):** Janus 1.0.0 no convierte términos compuestos a Python, de ahí el aplanado total; además devuelve los booleanos Prolog como las cadenas `"true"`/`"false"`, que `puente.normalizar` reconvierte a `bool` de forma recursiva (D6). El puente fija `SWI_HOME_DIR` **antes** de importar `janus_swi` (en Windows, si no, el proceso aborta) y localiza SWI por variable de entorno, `PATH` o rutas habituales; el import es perezoso para poder probar el resto sin Prolog (D7). La consola inyecta entrada/salida (`Consola(cliente, entrada, salida)`), traduce los errores a mensajes en español, pide confirmación en operaciones destructivas y guarda el estado al salir (D8).
+- **Fase 9 (rendimiento):** la planificación real de la semana de referencia (`2026-12-21`) con `clpfd` tarda ≈2,8 s y produce 42 asignaciones sin huecos; el plan se muestra como tabla semanal por departamento.
+- **Limitaciones Fase 9:** la consola es de línea de comandos (sin interfaz gráfica); el plan pendiente y las sugerencias se pierden al cerrar la aplicación (no se persisten); los parámetros de desempeño, asignación y nómina vuelven a su valor por defecto al reiniciar; la planificación `clpfd` es *best effort* (hereda las limitaciones de la Fase 5); en Windows hace falta `SWI_HOME_DIR` si `swipl` no está en el `PATH`.
 
 ---
 
@@ -165,12 +170,14 @@ Recursos-Humanos/
 │   │   ├── desempeno.pl        % puntuaciones, promedio/pendiente, clasificación, recomendaciones y evaluación [implementado]
 │   │   ├── asignacion_tareas.pl % habilidades, carga, exclusiones, puntaje/ranking, mejor empleado y sugerencias [implementado]
 │   │   └── metricas.pl         % horas/equidad, nómina, ausentismo, cobertura, violaciones e indicadores [implementado]
-│   ├── api.pl                  % predicados "fachada" que Python llama vía Janus
+│   ├── api.pl                  % fachada api_*/N que Python llama vía Janus [implementado, Fase 9]
 │   └── persistencia.pl         % guardar/cargar base dinámica [implementado]
 ├── python/
-│   ├── consola.py              % menú principal
-│   ├── puente.py               % envoltorio sobre janus_swi (consult, query, query_once)
-│   └── requirements.txt        % janus-swi
+│   ├── consola.py              % menú principal y 9 submenús [implementado, Fase 9]
+│   ├── puente.py               % envoltorio sobre janus_swi: arranque, query, errores y normalización [implementado]
+│   ├── entrada.py              % validación de texto, números, fechas, períodos, opciones y confirmaciones [implementado]
+│   ├── tablas.py               % tablas genéricas, plan semanal por departamento y listados [implementado]
+│   └── requirements.txt        % janus-swi==1.0.0
 ├── tests/
 │   ├── run_all.pl                 % ejecuta toda la suite [implementado]
 │   ├── util.pl                    % sandbox de pruebas y ayudantes compartidos (asignaciones_actuales/1) [implementado]
@@ -187,7 +194,12 @@ Recursos-Humanos/
 │   ├── test_planificador_clp.pl   [implementado]
 │   ├── test_desempeno.pl          [implementado]
 │   ├── test_asignacion_tareas.pl  [implementado]
-│   └── test_metricas.pl           [implementado]
+│   ├── test_metricas.pl           [implementado]
+│   ├── test_api.pl                % contrato de la fachada y los 9 grupos de API [implementado, 82 pruebas]
+│   └── python/                    % pruebas de la consola y del puente (unittest)
+│       ├── __init__.py
+│       ├── test_puente.py         % normalización, errores, arranque y planificación real [11 pruebas]
+│       └── test_consola.py        % menús, validación, errores y auditoría de arquitectura [25 pruebas]
 └── docs/
     ├── PLAN_RESUMIDO.md           % plan versionado
     └── diseno.md                  % decisiones de diseño, ejemplos de consultas (futuro)
@@ -210,15 +222,17 @@ import janus_swi as janus
 
 janus.consult("prolog/main.pl")          # carga el programa Prolog
 
-# Consulta con una sola solución
-r = janus.query_once("puede_asignarse(Emp, Fecha, Turno)",
+# La consola solo llama a la fachada api_*/N y recibe el contrato D2
+r = janus.query_once("api_puede_asignarse(Emp, Fecha, Turno, Resp)",
                      {"Emp": "e1", "Fecha": "2026-12-01", "Turno": "noche"})
-if r["truth"]:
+datos = r["Resp"]["datos"]
+if datos["puede"]:
     print("Asignación válida")
 
-# Consulta con varias soluciones (iterador de diccionarios)
-for fila in janus.query("empleado(Id, Nombre, Cargo, Depto, Salario, Ingreso)"):
-    print(fila["Id"], fila["Nombre"])
+# Los listados ya vienen aplanados como diccionarios
+r = janus.query_once("api_listar_empleados(Resp)")
+for fila in r["Resp"]["datos"]["empleados"]:
+    print(fila["id"], fila["nombre"])
 ```
 
 **Reglas de diseño para usar Janus bien:**
@@ -227,6 +241,50 @@ for fila in janus.query("empleado(Id, Nombre, Cargo, Depto, Salario, Ingreso)"):
 - Conversión de tipos: enteros y flotantes pasan directamente, las listas Prolog son listas de Python, y átomos/cadenas llegan como `str`. Los términos compuestos (`turno(e1, lunes, noche)`) conviene aplanarlos en la fachada antes de devolverlos.
 - Los predicados dinámicos (`assert`/`retract`) viven en el motor Prolog embebido: el estado persiste mientras el proceso Python esté activo; para conservarlo entre ejecuciones se usa `persistencia.pl` (guardar/cargar) al iniciar y al salir.
 - Los errores de Prolog llegan como excepciones de Python (`janus.PrologError`); `puente.py` debe capturarlas y mostrar mensajes claros en consola.
+
+### Cómo ejecutar la consola
+
+Requisitos: SWI-Prolog 9.x y Python 3.10+. Instala la única dependencia Python:
+
+```bash
+pip install -r python/requirements.txt
+```
+
+En Windows, si `swipl` no está en el `PATH`, define `SWI_HOME_DIR` con la carpeta de instalación **antes** de arrancar (Janus aborta el proceso si no encuentra sus recursos):
+
+```powershell
+$env:SWI_HOME_DIR = "C:\Program Files\swipl"
+```
+
+Desde la raíz del repositorio:
+
+```bash
+python python/consola.py
+```
+
+La consola arranca el motor Prolog en el mismo proceso (Janus), carga `data/estado.pl` si existe y ofrece nueve submenús:
+
+1. Empleados, cargos y departamentos
+2. Jerarquía y aprobaciones
+3. Certificaciones y ausencias
+4. Turnos y restricciones
+5. Planificador de turnos
+6. Desempeño
+7. Tareas y asignación inteligente
+8. Métricas y nómina
+9. Sistema y persistencia
+
+`0` sale y guarda el estado. Las operaciones destructivas piden confirmación y los errores de negocio se muestran en español. El plan pendiente y las sugerencias se conservan solo mientras la aplicación está abierta.
+
+Pruebas automatizadas:
+
+```bash
+# Suite Prolog completa (807 pruebas)
+swipl -g run_tests -t halt tests/run_all.pl
+
+# Pruebas de la consola y del puente (36 pruebas)
+python -m unittest discover -s tests/python
+```
 
 ---
 
@@ -335,12 +393,13 @@ for fila in janus.query("empleado(Id, Nombre, Cargo, Depto, Salario, Ingreso)"):
 4. `ausentismo/4` (rango inclusivo), `cobertura_semana/2` (sin sobrecobertura), `violaciones_evitadas_semana/2` e `indicadores_semana/2,3`.
 5. Pruebas de parámetros, horas, equidad, nómina, ausentismo, cobertura, violaciones, consolidado, solo lectura y aceptación del seed (725 pruebas en total).
 
-### Fase 9: Interfaz de consola en Python
-1. Implementar `puente.py` sobre `janus_swi` (`consult` al arrancar, funciones auxiliares para `query`/`query_once` y captura de `PrologError`).
-2. Crear `prolog/api.pl` con los predicados fachada que usa la consola.
-3. Menú principal con submenús por módulo.
-4. Mostrar planes de turnos en formato tabla.
-5. Manejo de errores y validación de entrada.
+### Fase 9: Interfaz de consola en Python — **Completada**
+1. [x] Crear `prolog/api.pl` con ~150 predicados fachada `api_*/N`, contrato de respuesta común (D2), aplanado de términos (D3) y planes/sugerencias pendientes en hechos dinámicos (D5); 82 pruebas en `tests/test_api.pl`.
+2. [x] Implementar `puente.py` sobre `janus_swi`: arranque controlado, localización de SWI, `SWI_HOME_DIR`, import perezoso, `query_once`, captura de `rrhh_error`, `ErrorRRHH`/`ErrorPuente`, normalización de booleanos y cierre.
+3. [x] Implementar `entrada.py` (texto, enteros, números, fechas, períodos, opciones y confirmaciones con E/S inyectada) y `tablas.py` (tablas genéricas, plan semanal por departamento, huecos, explicaciones y listados).
+4. [x] Construir la consola con menú principal, nueve submenús, CRUD y consultas de todos los módulos, flujo de planificación (verificar/confirmar/descartar), replanificación atómica, tabla semanal, traducción de errores al español y confirmación de operaciones destructivas.
+5. [x] Pruebas de la consola y del puente (36 con `unittest`): menús, validación, errores, auditoría de arquitectura (Python no contiene reglas de negocio) y planificación real de la semana de referencia (42 asignaciones, 0 huecos, ≈2,8 s).
+6. [x] Documentar la ejecución, las decisiones D1-D8 y las limitaciones (ver arriba y `docs/PLAN_RESUMIDO.md`).
 
 ### Fase 10: Pruebas, documentación y entrega
 1. Cobertura de pruebas `plunit` por módulo.
