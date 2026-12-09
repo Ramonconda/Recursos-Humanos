@@ -1205,9 +1205,71 @@ class Consola:
             except (puente.ErrorRRHH, puente.ErrorPuente) as error:
                 self._error(error)
 
-    # Placeholder del paso siguiente; se completa en el mismo modulo.
-    def _menu_sistema(self) -> None:  # pragma: no cover - paso 6
-        self._decir("Pendiente de implementar.")
+    # ===========================================================
+    # 9. Sistema y persistencia
+    # ===========================================================
+    def _menu_sistema(self) -> None:
+        self._bucle(
+            "Sistema y persistencia",
+            [
+                ("1", "Resumen de datos", self._sistema_resumen),
+                ("2", "Version de SWI-Prolog", self._sistema_version),
+                ("3", "Ruta del archivo de estado", self._sistema_ruta),
+                ("4", "Fijar ruta del archivo de estado", self._sistema_fijar_ruta),
+                ("5", "Guardar estado ahora", self._sistema_guardar),
+                ("6", "Cargar estado desde archivo", self._sistema_cargar),
+            ],
+        )
+
+    def _sistema_resumen(self) -> None:
+        datos = self._llamar("api_resumen")
+        filas = [
+            ["empleados", datos.get("empleados", 0)],
+            ["departamentos", datos.get("deptos", 0)],
+            ["cargos", datos.get("cargos", 0)],
+            ["tareas", datos.get("tareas", 0)],
+            ["asignaciones", datos.get("asignaciones", 0)],
+            ["certificaciones", datos.get("certificaciones", 0)],
+            ["ausencias", datos.get("ausencias", 0)],
+            ["puntuaciones", datos.get("puntuaciones", 0)],
+            ["habilidades", datos.get("habilidades", 0)],
+        ]
+        self._pintar(tablas.formatear_tabla(["dato", "cantidad"], filas, alinear=["i", "d"]))
+        self._decir(f"Archivo de estado: {datos.get('ruta', '')}")
+
+    def _sistema_version(self) -> None:
+        datos = self._llamar("api_version")
+        self._decir(
+            f"SWI-Prolog {datos.get('swipl')} "
+            f"(fecha del sistema: {datos.get('anio')}-{datos.get('mes'):02d}-{datos.get('dia'):02d})"
+        )
+
+    def _sistema_ruta(self) -> None:
+        datos = self._llamar("api_ruta_estado")
+        self._decir(f"Estado en: {datos.get('ruta')}")
+
+    def _sistema_fijar_ruta(self) -> None:
+        ruta = self._texto("Nueva ruta absoluta del archivo de estado:")
+        if not self._confirmar(f"¿Guardar el estado en {ruta}?"):
+            self._decir("Operacion cancelada.")
+            return
+        datos = self._llamar("api_fijar_ruta_estado", ruta)
+        self._decir(f"Ruta de estado fijada en: {datos.get('ruta')}")
+
+    def _sistema_guardar(self) -> None:
+        datos = self._llamar("api_guardar")
+        self._decir(f"Estado guardado en {datos.get('ruta')}.")
+
+    def _sistema_cargar(self) -> None:
+        self._decir(
+            "ATENCION: cargar un estado reemplaza TODA la base actual "
+            "(empleados, turnos, tareas, ...)."
+        )
+        if not self._confirmar("¿Cargar el archivo de estado y descartar los cambios actuales?"):
+            self._decir("Operacion cancelada.")
+            return
+        datos = self._llamar("api_cargar")
+        self._decir(f"Estado cargado desde {datos.get('ruta')}.")
 
 
 def main() -> int:

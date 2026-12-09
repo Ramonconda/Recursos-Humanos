@@ -245,6 +245,37 @@ class PruebasConsola(unittest.TestCase):
         salida = self._consola(cliente, ["6", "8", "2", "ventana", "3", "0", "0", "0"])
         self.assertIn("NO se guardan", "\n".join(salida))
 
+    def test_resumen_del_sistema(self) -> None:
+        base = _base()
+        base["api_resumen"] = {
+            "empleados": 12, "deptos": 4, "cargos": 5, "tareas": 8,
+            "asignaciones": 0, "certificaciones": 3, "ausencias": 1,
+            "puntuaciones": 5, "habilidades": 10, "ruta": "/tmp/estado.pl",
+        }
+        cliente = ClienteFalso(base)
+        salida = self._consola(cliente, ["9", "1", "0", "0"])
+        texto = "\n".join(salida)
+        self.assertIn("empleados", texto)
+        self.assertIn("/tmp/estado.pl", texto)
+
+    def test_cargar_estado_pide_confirmacion(self) -> None:
+        base = _base()
+        cliente = ClienteFalso(base)
+        salida = self._consola(cliente, ["9", "6", "n", "0", "0"])
+        self.assertIn("Operacion cancelada", "\n".join(salida))
+        self.assertNotIn("api_cargar", [p for p, _ in cliente.llamadas])
+
+    def test_fijar_ruta_estado(self) -> None:
+        base = _base()
+        base["api_fijar_ruta_estado"] = {"ruta": r"C:\tmp\nuevo.pl"}
+        cliente = ClienteFalso(base)
+        salida = self._consola(cliente, ["9", "4", r"C:\tmp\nuevo.pl", "s", "0", "0"])
+        self.assertIn(r"C:\tmp\nuevo.pl", "\n".join(salida))
+        self.assertIn(
+            ("api_fijar_ruta_estado", (r"C:\tmp\nuevo.pl",)),
+            cliente.llamadas,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
