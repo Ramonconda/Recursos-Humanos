@@ -105,6 +105,18 @@ class PruebasPuente(unittest.TestCase):
         )
         self.assertEqual(puente.normalizar("sin_datos"), "sin_datos")
 
+    def test_planificar_semana(self) -> None:
+        import time
+
+        inicio = time.monotonic()
+        datos = puente.llamar("api_planificar_semana", "2026-12-21")
+        duracion = time.monotonic() - inicio
+        self.assertEqual(datos["semana"], "2026-12-21")
+        self.assertEqual(len(datos["plan"]), 42)
+        self.assertEqual(datos["huecos"], [])
+        self.assertLess(duracion, 20.0)
+        puente.llamar("api_descartar_plan_pendiente")
+
     def test_cerrar_sin_guardar(self) -> None:
         janus = puente._janus  # noqa: SLF001 - restauracion controlada
         puente.cerrar(guardar=False)

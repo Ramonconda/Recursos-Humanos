@@ -159,6 +159,44 @@ class PruebasConsola(unittest.TestCase):
         self.assertIn("Error:", texto)
         self.assertIn("subordinados", texto)
 
+    def _plan_falso(self) -> dict[str, object]:
+        datos = {
+            "semana": "2026-12-21",
+            "plan": [{"emp": "e07", "fecha": "2026-12-21", "turno": "manana"}],
+            "huecos": [{"depto": "operaciones", "fecha": "2026-12-23", "turno": "noche", "faltan": 1}],
+        }
+        base = _base()
+        base["api_planificar_semana"] = datos
+        base["api_listar_empleados"] = [
+            {"id": "e07", "nombre": "Sofia Vega", "cargo": "operario", "depto": "operaciones",
+             "salario": 11.0, "ingreso": "2022-04-04"}
+        ]
+        base["api_descartar_plan_pendiente"] = {"descartado": True}
+        return base
+
+    def test_planificar_y_descartar(self) -> None:
+        cliente = ClienteFalso(self._plan_falso())
+        salida = self._consola(cliente, ["5", "1", "2026-12-21", "d", "s", "0", "0"])
+        texto = "\n".join(salida)
+        self.assertIn("Sofia Vega", texto)
+        self.assertIn("FALTAN 1", texto)
+        self.assertIn("Plan pendiente descartado", texto)
+        self.assertIn("api_descartar_plan_pendiente", [p for p, _ in cliente.llamadas])
+
+    def test_verificar_plan_invalido(self) -> None:
+        base = self._plan_falso()
+        base["api_verificar_plan_pendiente"] = {
+            "valido": False,
+            "violaciones": [
+                {"emp": "e07", "fecha": "2026-12-21", "turno": "manana", "motivos": ["ya_asignado(tarde)"]}
+            ],
+        }
+        cliente = ClienteFalso(base)
+        salida = self._consola(cliente, ["5", "3", "0", "0"])
+        texto = "\n".join(salida)
+        self.assertIn("violaciones", texto)
+        self.assertIn("ya_asignado", texto)
+
 
 if __name__ == "__main__":
     unittest.main()

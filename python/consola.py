@@ -725,10 +725,121 @@ class Consola:
             for motivo in motivos:
                 self._decir(f"- {motivo}")
 
-    # Placeholders de los pasos siguientes; se completan en el mismo modulo.
-    def _menu_planificador(self) -> None:  # pragma: no cover - paso 4
-        self._decir("Pendiente de implementar.")
+    # ===========================================================
+    # 5. Planificador
+    # ===========================================================
+    def _menu_planificador(self) -> None:
+        self._bucle(
+            "Planificador de turnos",
+            [
+                ("1", "Planificar una semana", self._planificar_semana),
+                ("2", "Ver plan pendiente", self._ver_plan_pendiente),
+                ("3", "Verificar plan pendiente", self._verificar_plan_pendiente),
+                ("4", "Confirmar plan pendiente", self._confirmar_plan_pendiente),
+                ("5", "Descartar plan pendiente", self._descartar_plan_pendiente),
+                ("6", "Ver plan confirmado de una semana", self._ver_plan_semana),
+                ("7", "Explicar un hueco", self._explicar_hueco),
+                ("8", "Registrar ausencia y replanificar", self._replanificar_ausencia),
+            ],
+        )
 
+    def _mostrar_plan(self, datos: dict[str, Any]) -> None:
+        empleados = self._llamar("api_listar_empleados")
+        self._decir(tablas.tabla_plan(datos, empleados))
+        self._decir("")
+        self._pintar(tablas.tabla_huecos(datos.get("huecos") or []))
+
+    def _planificar_semana(self) -> None:
+        semana = self._fecha("Semana a planificar (cualquier dia, AAAA-MM-DD):")
+        self._decir("Planificando... puede tardar unos segundos.")
+        datos = self._llamar("api_planificar_semana", semana)
+        self._mostrar_plan(datos)
+        self._acciones_plan_pendiente()
+
+    def _acciones_plan_pendiente(self) -> None:
+        while True:
+            accion = self._texto(
+                "Accion: [v] verificar, [c] confirmar, [d] descartar, Enter para volver:",
+                defecto="",
+            )
+            if not accion:
+                return
+            accion = accion.lower()
+            if accion == "v":
+                self._verificar_plan_pendiente()
+            elif accion == "c":
+                if self._confirmar_plan_pendiente(confirmar=True):
+                    return
+            elif accion == "d":
+                if self._descartar_plan_pendiente(confirmar=True):
+                    return
+            else:
+                self._decir("Accion no valida.")
+
+    def _ver_plan_pendiente(self) -> None:
+        datos = self._llamar("api_plan_pendiente")
+        self._mostrar_plan(datos)
+
+    def _verificar_plan_pendiente(self) -> None:
+        datos = self._llamar("api_verificar_plan_pendiente")
+        if datos.get("valido"):
+            self._decir("El plan pendiente es valido: no incumple restricciones.")
+            return
+        self._decir("El plan pendiente tiene violaciones:")
+        self._pintar(tablas.tabla_violaciones(datos.get("violaciones") or []))
+
+    def _confirmar_plan_pendiente(self, confirmar: bool = False) -> bool:
+        if not confirmar and not self._confirmar("¿Confirmar el plan pendiente?"):
+            self._decir("Operacion cancelada.")
+            return False
+        datos = self._llamar("api_confirmar_plan_pendiente")
+        self._decir("Plan confirmado y guardado en la base.")
+        self._mostrar_plan(datos)
+        return True
+
+    def _descartar_plan_pendiente(self, confirmar: bool = False) -> bool:
+        if not confirmar and not self._confirmar("¿Descartar el plan pendiente?"):
+            self._decir("Operacion cancelada.")
+            return False
+        self._llamar("api_descartar_plan_pendiente")
+        self._decir("Plan pendiente descartado.")
+        return True
+
+    def _ver_plan_semana(self) -> None:
+        semana = self._fecha("Semana a consultar (cualquier dia, AAAA-MM-DD):")
+        self._mostrar_plan(self._llamar("api_ver_plan_semana", semana))
+
+    def _explicar_hueco(self) -> None:
+        datos = self._llamar(
+            "api_explicar_hueco",
+            self._texto("Departamento:"),
+            self._fecha("Fecha (AAAA-MM-DD):"),
+            self._elegir_turno(),
+        )
+        self._pintar(tablas.tabla_explicaciones(datos))
+
+    def _replanificar_ausencia(self) -> None:
+        emp = self._texto("Id del empleado ausente:")
+        tipo = self._opcion("Tipo de ausencia:", self._tipos_ausencia())
+        inicio = self._fecha("Fecha de inicio (AAAA-MM-DD):")
+        fin = self._fecha("Fecha de fin (AAAA-MM-DD):")
+        if not self._confirmar(
+            f"¿Registrar la ausencia de {emp} y replanificar las semanas afectadas?"
+        ):
+            self._decir("Operacion cancelada.")
+            return
+        self._decir("Replanificando... puede tardar unos segundos.")
+        datos = self._llamar("api_registrar_ausencia_y_replanificar", emp, tipo, inicio, fin)
+        self._decir("Asignaciones retiradas:")
+        self._pintar(tablas.tabla_asignaciones(datos.get("afectadas") or []))
+        self._decir("")
+        self._decir("Nuevas asignaciones:")
+        self._pintar(tablas.tabla_asignaciones(datos.get("nuevas") or []))
+        self._decir("")
+        self._decir("Huecos restantes:")
+        self._pintar(tablas.tabla_huecos(datos.get("huecos") or []))
+
+    # Placeholders de los pasos siguientes; se completan en el mismo modulo.
     def _menu_desempeno(self) -> None:  # pragma: no cover - paso 5
         self._decir("Pendiente de implementar.")
 
