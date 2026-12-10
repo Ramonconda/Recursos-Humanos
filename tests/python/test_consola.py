@@ -6,6 +6,7 @@ inyeccion de entrada/salida y la traduccion de errores.
 
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -79,6 +80,20 @@ class PruebasEntrada(unittest.TestCase):
     def test_cancelar_con_vacio(self) -> None:
         with self.assertRaises(entrada.EntradaCancelada):
             entrada.pedir_texto("x:", entrada=lambda: "", salida=lambda _: None)
+
+    def test_periodo_reintenta_hasta_valido(self) -> None:
+        respuestas = iter(["2026-13", "2026-1", "2026-12"])
+        salida: list[str] = []
+        valor = entrada.pedir_periodo(entrada=lambda: next(respuestas), salida=salida.append)
+        self.assertEqual(valor, "2026-12")
+        self.assertGreaterEqual(len(salida), 3)
+
+    def test_opcion_reintenta(self) -> None:
+        respuestas = iter(["9", "2"])
+        valor = entrada.pedir_opcion(
+            "op:", ["1", "2"], entrada=lambda: next(respuestas), salida=lambda _: None
+        )
+        self.assertEqual(valor, "2")
 
 
 class PruebasTablas(unittest.TestCase):
@@ -275,6 +290,69 @@ class PruebasConsola(unittest.TestCase):
             ("api_fijar_ruta_estado", (r"C:\tmp\nuevo.pl",)),
             cliente.llamadas,
         )
+
+
+class PruebasErrores(unittest.TestCase):
+    def test_traduce_codigo_conocido(self) -> None:
+        error = puente.ErrorRRHH("cargo_duplicado", "cargo_duplicado(gerente)", "cargo_duplicado(gerente)")
+        self.assertIn("ya existe", consola.traducir_error(error))
+
+    def test_codigo_desconocido_usa_mensaje_de_prolog(self) -> None:
+        error = puente.ErrorRRHH("raro", "mensaje original", "detalle original")
+        self.assertEqual(consola.traducir_error(error), "mensaje original")
+
+    def test_catalogo_cubre_los_motivos_de_prolog(self) -> None:
+        esperados = {
+            "archivo_ilegible", "archivo_inexistente", "asignacion_rechazada",
+            "asignacion_tarea_rechazada", "ausencia_solapada", "campo_desconocido",
+            "cargo_en_uso", "ciclo_jerarquia", "clave_duplicada", "depto_en_uso",
+            "estado_corrupto", "jefe_de_departamento", "n_invalido",
+            "nivel_incompatible", "objetivo_invalido", "opcion_invalida",
+            "opciones_invalidas", "parametro_asignacion_desconocido",
+            "parametro_asignacion_invalido", "parametro_desconocido",
+            "parametro_invalido", "parametro_nomina_invalido",
+            "parametros_asignacion_incoherentes", "parametros_incoherentes",
+            "periodo_invalido", "plan_inconsistente", "plan_invalido",
+            "planificacion_excedida", "puntuacion_duplicada", "puntuacion_inexistente",
+            "referencia_rota", "slot_invalido", "sugerencia_invalida",
+            "tarea_en_progreso", "tarea_inexistente", "tarea_no_asignable",
+            "tarea_ya_asignada", "tiene_subordinados", "valor_invalido",
+            "cobertura_invalida", "descanso_invalido", "dia_invalido",
+            "fecha_invalida", "horas_invalidas", "id_duplicado", "id_invalido",
+            "nivel_invalido", "nivel_jefe_insuficiente", "peso_invalido",
+            "prioridad_invalida", "rango_invalido", "salario_invalido",
+            "tipo_ausencia_invalido", "turno_inexistente", "turno_invalido",
+            "nombre_invalido", "descripcion_invalida", "habilidad_invalida",
+            "empleado_inexistente", "cargo_inexistente", "depto_inexistente",
+            "asignacion_inexistente", "ausencia_inexistente", "certificacion_inexistente",
+            "depto_duplicado", "cargo_duplicado", "certificacion_duplicada",
+            "empleado_no_pertenece_a_depto", "depto_inconsistente", "mismo_empleado",
+            "sin_resultado", "error_interno", "estado_invalido", "max_horas_invalido",
+        }
+        faltan = esperados - set(consola.MENSAJES_ERROR)
+        self.assertEqual(faltan, set())
+
+
+class PruebasAuditoria(unittest.TestCase):
+    """Auditoria de arquitectura: Python solo llama a la fachada api_*."""
+
+    def test_solo_llama_predicados_api(self) -> None:
+        patron = re.compile(r"(?:llamar|_llamar)\(\s*[\"']([^\"']+)")
+        for archivo in (RAIZ / "python").glob("*.py"):
+            texto = archivo.read_text(encoding="utf-8")
+            for nombre in patron.findall(texto):
+                self.assertTrue(
+                    nombre.startswith("api_"),
+                    f"{archivo.name} llama a {nombre!r}, que no es api_*",
+                )
+
+    def test_janus_solo_se_usa_en_el_puente(self) -> None:
+        for archivo in (RAIZ / "python").glob("*.py"):
+            if archivo.name == "puente.py":
+                continue
+            texto = archivo.read_text(encoding="utf-8")
+            self.assertNotIn("janus_swi", texto, f"{archivo.name} importa Janus directamente")
+            self.assertNotIn("query_once", texto, f"{archivo.name} consulta Prolog directamente")
 
 
 if __name__ == "__main__":
