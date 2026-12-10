@@ -20,3 +20,4 @@
 :- ensure_loaded(test_metricas).
 :- ensure_loaded(test_api).
 :- ensure_loaded(test_cobertura).
+:- ensure_loaded(test_aceptacion).
