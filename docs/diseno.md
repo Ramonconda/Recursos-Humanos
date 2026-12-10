@@ -404,10 +404,18 @@ La fachada `api_*` de `prolog/api.pl` es la vía que usa la consola.
 ### Criterios de aceptación (§9 de `PLAN.md`)
 
 `tests/test_aceptacion.pl` contiene exactamente **7 pruebas**, una por criterio:
-gestión y persistencia, planificación con restricciones, alertas a 30 días,
-jerarquía a cualquier profundidad, clasificación y recomendaciones coherentes,
-métricas verificables con cálculo manual, y separación Python/Prolog. La
-correspondencia con la demostración está en `docs/demo.md`.
+
+| Criterio de §9 | Prueba en `tests/test_aceptacion.pl` |
+|---|---|
+| El planificador genera un plan semanal sin violar descansos, límites, ausencias ni certificaciones. | `plan_semanal_sin_violaciones` |
+| Al registrar una ausencia, se replanifica solo lo necesario. | `replanificacion_solo_lo_necesario` |
+| Las alertas de certificaciones a 30 días funcionan correctamente. | `alertas_de_certificaciones_a_30_dias` |
+| Las reglas de jerarquía resuelven aprobaciones a cualquier profundidad. | `aprobaciones_a_cualquier_profundidad` |
+| Las clasificaciones y recomendaciones son consistentes con los umbrales definidos. | `clasificaciones_y_recomendaciones_consistentes` |
+| Las métricas y la nómina coinciden con cálculos manuales de prueba. | `metricas_y_nomina_coinciden_con_calculo_manual` |
+| Toda la lógica está en Prolog; Python solo gestiona la interfaz. | `logica_en_prolog_python_solo_interfaz` |
+
+La correspondencia con la demostración está en `docs/demo.md`.
 
 ---
 

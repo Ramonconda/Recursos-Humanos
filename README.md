@@ -154,7 +154,7 @@ lectura.
 # Suite Prolog (845 pruebas, ~24 s en el equipo de referencia)
 swipl -g run_tests -t halt tests/run_all.pl
 
-# Suite Python (46 pruebas, ~11 s; incluye los 10 escenarios de demo)
+# Suite Python (46 pruebas, ~13 s; incluye los 10 escenarios de demo)
 python -m unittest discover -s tests/python
 ```
 
@@ -163,7 +163,7 @@ en el `PATH`. Si Janus o SWI-Prolog no están disponibles, las pruebas del
 puente y de la demo se omiten con un aviso claro.
 
 El informe de cobertura de cláusulas está en
-[`docs/cobertura.md`](docs/cobertura.md): 922 cláusulas, 100 % cubiertas.
+[`docs/cobertura.md`](docs/cobertura.md): 923 cláusulas, 100 % cubiertas.
 
 ## Estructura del repositorio
 

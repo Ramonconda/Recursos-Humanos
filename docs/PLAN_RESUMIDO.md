@@ -304,9 +304,10 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 > salir (D8).
 >
 > **Pruebas:** `tests/test_api.pl` (82), `tests/python/test_puente.py` (11) y
-> `tests/python/test_consola.py` (25). La suite Prolog completa queda en **807
-> pruebas** en verde y las pruebas Python en **36**. La planificación real de la
-> semana `2026-12-21` produce 42 asignaciones sin huecos en ≈2,8 s.
+> `tests/python/test_consola.py` (25). Al cerrar la fase, la suite Prolog quedó en
+> **807 pruebas** en verde y las pruebas Python en **36**; las pruebas añadidas en
+> la Fase 10 las amplían a **845** y **46**. La planificación real de la
+> semana `2026-12-21` produce 42 asignaciones sin huecos en ≈2,6 s.
 >
 > **Limitaciones conocidas (Fase 9):** consola de línea de comandos (sin interfaz
 > gráfica); el plan pendiente y las sugerencias se pierden al cerrar; los
@@ -315,8 +316,26 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 > falta `SWI_HOME_DIR` si `swipl` no está en el `PATH`.
 
 ### Fase 10: Pruebas, documentación y entrega
-1. Cobertura de pruebas `plunit` por módulo.
-2. Datos de ejemplo y casos de demostración.
-3. Completar README (instalación, uso, ejemplos de consultas).
-4. Documento de diseño con justificación del uso de cada técnica declarativa.
-5. Revisión final y *tag* de entrega (`v1.0`).
+- [x] 1. Cobertura de cláusulas con `library(prolog_coverage)`: **923/923 (100 %)**, informe en `docs/cobertura.md` y `tests/test_cobertura.pl` (30 pruebas) (D1).
+- [x] 2. Diez escenarios de demostración con fechas fijas en `docs/demo.md`, automatizados en `tests/python/test_demo.py` (D2); siete pruebas de aceptación en `tests/test_aceptacion.pl` y matriz RF → predicados → pruebas en `docs/diseno.md` (D3).
+- [x] 3. `README.md` completo: requisitos, instalación, uso, ejemplos de consultas verificados, persistencia, pruebas, estructura y limitaciones.
+- [x] 4. `docs/diseno.md`: arquitectura por capas, contrato de la fachada, las diez técnicas declarativas con fragmentos reales, decisiones por fase, trazabilidad RF → pruebas y resultados medidos.
+- [x] 5. Revisión final: `auditoria_fase5.patch` retirado (D4), sin CI (D5) ni licencia (D6), bug de guardado con rutas de Windows corregido con regresión; **845 pruebas Prolog + 46 Python** en verde. El *tag* `v1.0` se crea tras la aprobación explícita.
+
+> **Decisiones y estado (Fase 10):** se adoptan D1–D6 del plan. La cobertura se
+> mide por cláusula con `library(prolog_coverage)` y queda en **923/923 (100 %)**;
+> las cláusulas que faltaban se cubren con `tests/test_cobertura.pl` sin tocar las
+> reglas de negocio (D1). Los diez escenarios de demo usan fechas fijas, rutas
+> temporales y E/S inyectada, y se ejecutan también en `tests/python/test_demo.py`
+> (D2). Cada uno de los siete criterios de aceptación de §9 tiene una prueba en
+> `tests/test_aceptacion.pl`, y `docs/diseno.md` mantiene la matriz
+> RF → predicados → pruebas (D3). Se retiró `auditoria_fase5.patch` (D4), no se
+> añadió CI (D5) y el repositorio no incluye `LICENSE` ni menciones de licencia
+> (D6). La revisión encontró y corrigió un bug: `guardar_base/1` no creaba `data/`
+> cuando la ruta llegaba con `\` de Windows; la prueba
+> `crea_directorios_con_barras_invertidas` falla sin la corrección.
+>
+> **Resultado final:** **845 pruebas Prolog** y **46 pruebas Python** en verde;
+> cobertura **923/923**; 10 escenarios de demo; `README.md`, `docs/diseno.md`,
+> `docs/demo.md` y `docs/cobertura.md` completos. Pendiente solo el *tag* `v1.0`,
+> que se crea tras la aprobación explícita del usuario.

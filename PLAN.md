@@ -35,7 +35,7 @@ Demostrar un uso idiomático de Prolog:
 
 | Fase | Estado |
 |---|---|
-| 0. Preparación y commit inicial | En curso (repo creado con estructura; falta README) |
+| 0. Preparación y commit inicial | **Completada** (estructura, `README.md`, `.gitignore` y commit inicial) |
 | 1. Base de conocimiento y CRUD | **Completada** (hechos, CRUD, persistencia y pruebas) |
 | 2. Jerarquía organizacional | **Completada** (jefe_de, superior/2, aprobaciones y pruebas) |
 | 3. Certificaciones y ausencias | **Completada** (vigencia, alertas, CRUD y persistencia; 211 pruebas en total) |
@@ -44,8 +44,8 @@ Demostrar un uso idiomático de Prolog:
 | 6. Evaluación de desempeño | **Completada** (CRUD de puntuaciones, parámetros, promedios/pendientes exactos, clasificación, candidato a ascenso, recomendaciones y evaluación consolidada; 514 pruebas en total) |
 | 7. Asignación inteligente de tareas | **Completada** (habilidades, asignaciones, carga, exclusiones, puntaje/ranking, mejor empleado, sugerencias voraces, persistencia y cascadas; 617 pruebas en total) |
 | 8. Métricas y nómina | **Completada** (horas/equidad, parámetros de nómina, nómina de empleado/semana/mes, ausentismo, cobertura, violaciones evitadas e indicadores consolidados; 725 pruebas en total) |
-| 9. Interfaz de consola en Python | **Completada** (fachada `api.pl`, puente Janus, consola con 9 submenús, tablas, validación y traducción de errores; 807 pruebas Prolog + 36 pruebas Python) |
-| 10. Pruebas, documentación y entrega | Pendiente |
+| 9. Interfaz de consola en Python | **Completada** (fachada `api.pl`, puente Janus, consola con 9 submenús, tablas, validación y traducción de errores; 807 pruebas Prolog + 36 pruebas Python al cerrar la fase, ampliadas a 845 y 46 en la Fase 10) |
+| 10. Pruebas, documentación y entrega | **Completada** (cobertura 923/923, 7 pruebas de aceptación, 10 escenarios de demo, README, documento de diseño; 845 pruebas Prolog + 46 Python) |
 
 **Decisiones de diseño tomadas hasta ahora**
 - `empleado/6` incluye `FechaIngreso` (RF-01.1) y `tarea/6` incluye `Estado` (RF-01.3). Las fechas se representan como `date(Año, Mes, Día)`.
@@ -86,9 +86,10 @@ Demostrar un uso idiomático de Prolog:
 - **Limitaciones Fase 8:** la jornada es global y no por cargo (D6); las ausencias no descuentan horas ni nómina; el recargo nocturno se aplica al turno completo (no por horas dentro de la franja nocturna) y las tareas no se pagan; `nomina_mes/3` recorre todas las semanas con asignaciones del empleado, por lo que su coste crece con el historial. Los parámetros de nómina vuelven a sus valores por defecto al reiniciar (no se persisten).
 - **Fase 9 (D1-D5):** Python es solo interfaz: no contiene reglas de negocio y **solo** llama a predicados `api_*/N` de `prolog/api.pl` (D1). Todas las funciones de la fachada **tienen éxito** y devuelven un diccionario `_{ok: true, datos: Datos}` o `_{ok: false, error: _{codigo, mensaje, detalle}}` (D2); los errores de negocio (antes `rrhh_error/1`) se traducen a ese contrato y los fallos técnicos se distinguen por `codigo`. `Datos` solo contiene listas, diccionarios, cadenas, enteros y flotantes: fechas, motivos, asignaciones y violaciones se **aplanan** en la fachada (D3). Las entradas llegan como texto (`AAAA-MM-DD`, `AAAA-MM`, ids) y la fachada valida **formato** y convierte, sin reimplementar reglas (D4). Los planes y sugerencias pendientes viven en hechos dinámicos de `api.pl` y **no se persisten**; confirmar o descartar los limpia (D5).
 - **Fase 9 (D6-D8):** Janus 1.0.0 no convierte términos compuestos a Python, de ahí el aplanado total; además devuelve los booleanos Prolog como las cadenas `"true"`/`"false"`, que `puente.normalizar` reconvierte a `bool` de forma recursiva (D6). El puente fija `SWI_HOME_DIR` **antes** de importar `janus_swi` (en Windows, si no, el proceso aborta) y localiza SWI por variable de entorno, `PATH` o rutas habituales; el import es perezoso para poder probar el resto sin Prolog (D7). La consola inyecta entrada/salida (`Consola(cliente, entrada, salida)`), traduce los errores a mensajes en español, pide confirmación en operaciones destructivas y guarda el estado al salir (D8).
-- **Fase 9 (rendimiento):** la planificación real de la semana de referencia (`2026-12-21`) con `clpfd` tarda ≈2,8 s y produce 42 asignaciones sin huecos; el plan se muestra como tabla semanal por departamento.
+- **Fase 9 (rendimiento):** la planificación real de la semana de referencia (`2026-12-21`) con `clpfd` tarda ≈2,6 s y produce 42 asignaciones sin huecos; el plan se muestra como tabla semanal por departamento.
 - **Limitaciones Fase 9:** la consola es de línea de comandos (sin interfaz gráfica); el plan pendiente y las sugerencias se pierden al cerrar la aplicación (no se persisten); los parámetros de desempeño, asignación y nómina vuelven a su valor por defecto al reiniciar; la planificación `clpfd` es *best effort* (hereda las limitaciones de la Fase 5); en Windows hace falta `SWI_HOME_DIR` si `swipl` no está en el `PATH`.
 - **Fase 10 (bug corregido):** `guardar_base/1` calculaba el directorio con `file_directory_name/2`, que solo reconoce `/` como separador. Una ruta de Windows con `\` (la que entrega `Path.resolve()` de Python) devolvía `'.'` y, si `data/` no existía, el guardado fallaba con `existence_error(source_sink, ...)`. Ahora se normalizan los separadores antes de crear el directorio y hay una prueba de regresión (`crea_directorios_con_barras_invertidas`) que falla sin la corrección.
+- **Fase 10 (D1-D6):** la cobertura se mide con `library(prolog_coverage)` y queda en **923/923 cláusulas (100 %)** (D1); los diez escenarios de demo se documentan en `docs/demo.md` y se automatizan en `tests/python/test_demo.py` con entrada/salida inyectadas (D2); `tests/test_aceptacion.pl` contiene una prueba por cada uno de los siete criterios de §9 y la matriz RF → predicados → pruebas está en `docs/diseno.md` (D3); `auditoria_fase5.patch` se retiró con `git rm` (D4); no se añadió CI (D5); el repositorio no incluye `LICENSE` ni menciones de licencia (D6). Resultado final: **845 pruebas Prolog** y **46 pruebas Python** en verde.
 
 ---
 
@@ -143,7 +144,7 @@ Demostrar un uso idiomático de Prolog:
 
 ```
 Recursos-Humanos/
-├── README.md
+├── README.md                    % presentación, instalación, uso, ejemplos y pruebas [implementado]
 ├── PLAN.md
 ├── .gitignore
 ├── prolog/
@@ -196,14 +197,19 @@ Recursos-Humanos/
 │   ├── test_desempeno.pl          [implementado]
 │   ├── test_asignacion_tareas.pl  [implementado]
 │   ├── test_metricas.pl           [implementado]
+│   ├── test_aceptacion.pl         % una prueba por criterio de aceptación de §9 [implementado, 7 pruebas]
+│   ├── test_cobertura.pl          % cláusulas no cubiertas y ramas defensivas [implementado, 30 pruebas]
 │   ├── test_api.pl                % contrato de la fachada y los 9 grupos de API [implementado, 82 pruebas]
-│   └── python/                    % pruebas de la consola y del puente (unittest)
+│   └── python/                    % pruebas de la consola, del puente y de la demo (unittest)
 │       ├── __init__.py
 │       ├── test_puente.py         % normalización, errores, arranque y planificación real [11 pruebas]
-│       └── test_consola.py        % menús, validación, errores y auditoría de arquitectura [25 pruebas]
+│       ├── test_consola.py        % menús, validación, errores y auditoría de arquitectura [25 pruebas]
+│       └── test_demo.py           % los diez escenarios de demo con fechas fijas [10 pruebas]
 └── docs/
     ├── PLAN_RESUMIDO.md           % plan versionado
-    └── diseno.md                  % decisiones de diseño, ejemplos de consultas (futuro)
+    ├── demo.md                    % los 10 escenarios con salidas reales
+    ├── cobertura.md               % informe de cobertura por archivo
+    └── diseno.md                  % arquitectura, técnicas, decisiones y trazabilidad RF [implementado]
 ```
 
 ### Puente Python ↔ Prolog con Janus
@@ -238,7 +244,7 @@ for fila in r["Resp"]["datos"]["empleados"]:
 
 **Reglas de diseño para usar Janus bien:**
 - Python **no** contiene reglas de negocio; solo llama a predicados de `prolog/api.pl`.
-- `api.pl` expone predicados "fachada" que devuelven resultados simples (listas, números, cadenas), por ejemplo `plan_semanal(Semana, Plan)` o `alertas_certificaciones(Lista)`. Así se evita manejar términos Prolog complejos en Python.
+- `api.pl` expone predicados "fachada" que devuelven resultados simples (listas, diccionarios, números y cadenas), por ejemplo `api_alertas/2`, `api_puede_asignarse/4` o `api_ver_plan_semana/2`. Así se evita manejar términos Prolog complejos en Python.
 - Conversión de tipos: enteros y flotantes pasan directamente, las listas Prolog son listas de Python, y átomos/cadenas llegan como `str`. Los términos compuestos (`turno(e1, lunes, noche)`) conviene aplanarlos en la fachada antes de devolverlos.
 - Los predicados dinámicos (`assert`/`retract`) viven en el motor Prolog embebido: el estado persiste mientras el proceso Python esté activo; para conservarlo entre ejecuciones se usa `persistencia.pl` (guardar/cargar) al iniciar y al salir.
 - Los errores de Prolog llegan como excepciones de Python (`janus.PrologError`); `puente.py` debe capturarlas y mostrar mensajes claros en consola.
@@ -280,10 +286,10 @@ La consola arranca el motor Prolog en el mismo proceso (Janus), carga `data/esta
 Pruebas automatizadas:
 
 ```bash
-# Suite Prolog completa (807 pruebas)
+# Suite Prolog completa (845 pruebas)
 swipl -g run_tests -t halt tests/run_all.pl
 
-# Pruebas de la consola y del puente (36 pruebas)
+# Pruebas de la consola, del puente y de la demo (46 pruebas)
 python -m unittest discover -s tests/python
 ```
 
@@ -399,15 +405,15 @@ python -m unittest discover -s tests/python
 2. [x] Implementar `puente.py` sobre `janus_swi`: arranque controlado, localización de SWI, `SWI_HOME_DIR`, import perezoso, `query_once`, captura de `rrhh_error`, `ErrorRRHH`/`ErrorPuente`, normalización de booleanos y cierre.
 3. [x] Implementar `entrada.py` (texto, enteros, números, fechas, períodos, opciones y confirmaciones con E/S inyectada) y `tablas.py` (tablas genéricas, plan semanal por departamento, huecos, explicaciones y listados).
 4. [x] Construir la consola con menú principal, nueve submenús, CRUD y consultas de todos los módulos, flujo de planificación (verificar/confirmar/descartar), replanificación atómica, tabla semanal, traducción de errores al español y confirmación de operaciones destructivas.
-5. [x] Pruebas de la consola y del puente (36 con `unittest`): menús, validación, errores, auditoría de arquitectura (Python no contiene reglas de negocio) y planificación real de la semana de referencia (42 asignaciones, 0 huecos, ≈2,8 s).
+5. [x] Pruebas de la consola y del puente (36 con `unittest`): menús, validación, errores, auditoría de arquitectura (Python no contiene reglas de negocio) y planificación real de la semana de referencia (42 asignaciones, 0 huecos, ≈2,6 s).
 6. [x] Documentar la ejecución, las decisiones D1-D8 y las limitaciones (ver arriba y `docs/PLAN_RESUMIDO.md`).
 
-### Fase 10: Pruebas, documentación y entrega
-1. Cobertura de pruebas `plunit` por módulo.
-2. Datos de ejemplo y casos de demostración.
-3. Completar README (instalación, uso, ejemplos de consultas).
-4. Documento de diseño con justificación del uso de cada técnica declarativa.
-5. Revisión final y *tag* de entrega (`v1.0`).
+### Fase 10: Pruebas, documentación y entrega — **Completada**
+1. [x] Cobertura de cláusulas con `library(prolog_coverage)`: **923/923 (100 %)**; informe en `docs/cobertura.md` y `tests/test_cobertura.pl` (30 pruebas) para las cláusulas que faltaban, sin cambiar reglas de negocio (D1).
+2. [x] Diez escenarios de demostración con fechas fijas en `docs/demo.md`, automatizados en `tests/python/test_demo.py` con entrada/salida inyectadas (D2); siete pruebas de aceptación, una por criterio de §9, en `tests/test_aceptacion.pl`, y matriz RF → predicados → pruebas en `docs/diseno.md` (D3).
+3. [x] Completar `README.md` (requisitos, instalación, uso, ejemplos de consultas verificados, persistencia, pruebas, estructura, limitaciones y créditos).
+4. [x] Escribir `docs/diseno.md` (arquitectura por capas, contrato de la fachada, las diez técnicas declarativas con código real, decisiones por fase, trazabilidad RF → pruebas, resultados medidos y limitaciones).
+5. [x] Revisión final: `auditoria_fase5.patch` retirado (D4), sin CI (D5) ni licencia (D6), bug de guardado con rutas de Windows corregido con prueba de regresión; **845 pruebas Prolog + 46 Python** en verde. El *tag* `v1.0` se crea tras la aprobación explícita del usuario.
 
 ---
 
