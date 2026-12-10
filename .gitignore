@@ -10,3 +10,7 @@ data/
 # Artefactos de Python
 __pycache__/
 *.pyc
+
+# Informes de cobertura generados con library(prolog_coverage)
+cov/
+*.cov

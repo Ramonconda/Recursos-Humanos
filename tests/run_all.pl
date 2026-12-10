@@ -19,3 +19,4 @@
 :- ensure_loaded(test_asignacion_tareas).
 :- ensure_loaded(test_metricas).
 :- ensure_loaded(test_api).
+:- ensure_loaded(test_cobertura).
