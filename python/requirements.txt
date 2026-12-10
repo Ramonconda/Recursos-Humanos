@@ -1,0 +1,5 @@
+# Dependencias de la consola (Fase 9).
+# Janus es la integracion oficial de SWI-Prolog con Python. La version 1.0.0
+# incluye ruedas precompiladas para CPython 3.11 en Windows (las versiones
+# posteriores exigen compilar con MSVC y no son necesarias aqui).
+janus-swi==1.0.0
