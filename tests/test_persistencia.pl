@@ -12,16 +12,7 @@
 :- ensure_loaded(util).
 
 % ---- Ayudas ---------------------------------------------------
-
-con_dir_temporal(Meta) :-
-    tmp_file(rrhh_test, Dir),
-    make_directory_path(Dir),
-    setup_call_cleanup(true, once(call(Meta, Dir)), borrar_dir(Dir)).
-
-borrar_dir(Dir) :-
-    (   exists_directory(Dir) -> delete_directory_and_contents(Dir) ; true ).
-
-ruta_en(Dir, Nombre, Ruta) :- directory_file_path(Dir, Nombre, Ruta).
+% con_dir_temporal/1, borrar_dir/1 y ruta_en/3 viven en util.pl.
 
 base_actual(base(Cs, Ds, Es, Ts, Js, Certs, Auses, Asigs, Disp, Reqs,
                  Covs, Prefs, Puns, Habilidades, AsigsTarea)) :-

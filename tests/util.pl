@@ -1,4 +1,5 @@
 :- encoding(utf8).
+:- use_module(library(filesex)).
 %% util.pl
 %% Utilidades compartidas por los archivos de pruebas.
 %%
@@ -76,6 +77,20 @@ restaurar_estado :-
 
 sandbox(Goal) :-
     setup_call_cleanup(guardar_estado, once(Goal), restaurar_estado).
+
+%% con_dir_temporal(+Meta): crea un directorio temporal, llama a Meta con su
+%% ruta y lo borra al terminar. Ayudante compartido por los tests de
+%% persistencia y de la fachada (antes estaba duplicado en ambos archivos y
+%% plunit avisaba de una redefinicion).
+con_dir_temporal(Meta) :-
+    tmp_file(rrhh_test, Dir),
+    make_directory_path(Dir),
+    setup_call_cleanup(true, once(call(Meta, Dir)), borrar_dir(Dir)).
+
+borrar_dir(Dir) :-
+    (   exists_directory(Dir) -> delete_directory_and_contents(Dir) ; true ).
+
+ruta_en(Dir, Nombre, Ruta) :- directory_file_path(Dir, Nombre, Ruta).
 
 %% asignaciones_actuales(-Lista)
 %% Foto de las asignaciones de la base. Ayudante compartido por los tests del
