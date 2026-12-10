@@ -2,7 +2,7 @@
 
 **Fecha de medición:** 2026-12-09
 **SWI-Prolog:** 9.2.9 (x64-win64)
-**Suite ejecutada:** `tests/run_all.pl` (**837 pruebas**)
+**Suite ejecutada:** `tests/run_all.pl` (**845 pruebas**)
 **Herramienta:** `library(prolog_coverage)` (SWI-Prolog 9.2)
 
 ## Comando exacto
@@ -43,9 +43,9 @@ cláusula cuenta como cubierta si al menos una llamada la ha ejecutado.
 | `prolog/reglas/desempeno.pl` | 86 | 86 | 100,0 |
 | `prolog/reglas/asignacion_tareas.pl` | 50 | 50 | 100,0 |
 | `prolog/reglas/metricas.pl` | 54 | 54 | 100,0 |
-| `prolog/persistencia.pl` | 72 | 72 | 100,0 |
+| `prolog/persistencia.pl` | 73 | 73 | 100,0 |
 | `prolog/api.pl` | 266 | 266 | 100,0 |
-| **Total** | **922** | **922** | **100,0** |
+| **Total** | **923** | **923** | **100,0** |
 
 Los porcentajes de la columna `%Fail` del informe original (por ejemplo 2,4 en
 `gestion.pl` o 1,8 en `planificador.pl`) **no son huecos de cobertura**: indican
@@ -78,6 +78,10 @@ Dos ramas son defensivas y no tienen un camino público que las alcance:
 Ambas se cubren directamente con una prueba unitaria sobre el ayudante; no se
 modificó ninguna regla de negocio para forzar la cobertura.
 
+La corrección del guardado con rutas de Windows añadió `normalizar_separadores/2`
+en `prolog/persistencia.pl`; su cláusula queda cubierta por la prueba de regresión
+`crea_directorios_con_barras_invertidas` en `tests/test_persistencia.pl`.
+
 ## Archivos de datos no listados
 
 La herramienta no incluye en el informe los archivos que solo contienen hechos
@@ -87,6 +91,6 @@ se usan de forma intensiva en toda la suite y en los escenarios de demostración
 
 ## Conclusión
 
-Tras las pruebas añadidas, **las 922 cláusulas ejecutables de `prolog/` están
+Tras las pruebas añadidas, **las 923 cláusulas ejecutables de `prolog/` están
 cubiertas (100 %)**. No quedan excepciones de cobertura pendientes; las dos
 ramas defensivas citadas se cubren de forma directa y están documentadas.
