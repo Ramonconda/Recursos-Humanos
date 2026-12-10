@@ -100,7 +100,8 @@ guardar_base :-
 
 %% guardar_base(+Archivo): crea los directorios que falten y escribe de forma atómica.
 guardar_base(Archivo) :-
-    file_directory_name(Archivo, Directorio),
+    normalizar_separadores(Archivo, Ruta),
+    file_directory_name(Ruta, Directorio),
     make_directory_path(Directorio),
     atom_concat(Archivo, '.tmp', Temporal),
     catch(
@@ -111,6 +112,13 @@ guardar_base(Archivo) :-
         Error,
         ( catch(delete_file(Temporal), _, true), throw(Error) )),
     rename_file(Temporal, Archivo).
+
+%% normalizar_separadores(+Ruta, -Normalizada): file_directory_name/2 solo
+%% reconoce '/' como separador. Python entrega las rutas de Windows con '\',
+%% así que se normalizan antes de calcular el directorio que hay que crear.
+normalizar_separadores(Ruta, Normalizada) :-
+    atomic_list_concat(Particiones, '\\', Ruta),
+    atomic_list_concat(Particiones, '/', Normalizada).
 
 escribir_base(Salida) :-
     format(Salida, "%% Estado del sistema de RRHH.~n", []),

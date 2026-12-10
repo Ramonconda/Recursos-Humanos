@@ -205,6 +205,20 @@ t_sin_temporal(Dir) :-
     sandbox(( ruta_en(Dir, 'estado.pl', R), guardar_base(R),
               atom_concat(R, '.tmp', Tmp), \+ exists_file(Tmp) )).
 
+%% En Windows, Path.resolve() de Python entrega la ruta con barras invertidas.
+%% guardar_base/1 debe crear igualmente los directorios que falten.
+t_ruta_con_barras_invertidas(Dir) :-
+    (   current_prolog_flag(windows, true)
+    ->  atomic_list_concat(Particiones, '/', Dir),
+        atomic_list_concat(Particiones, '\\', DirWin),
+        atomic_list_concat([DirWin, 'sub', 'anidado', 'estado.pl'], '\\', R),
+        sandbox(( guardar_base(R),
+                  exists_file(R),
+                  directory_file_path(Dir, 'sub/anidado', Sub),
+                  exists_directory(Sub) ))
+    ;   true
+    ).
+
 t_archivo_inexistente(Dir) :-
     ruta_en(Dir, 'no_existe.pl', R),
     cargar_base(R).
@@ -609,6 +623,7 @@ test(cambios_no_guardados_se_descartan)           :- con_dir_temporal(t_cambios_
 test(caracteres_especiales)                       :- con_dir_temporal(t_caracteres_especiales).
 test(crea_directorios_que_faltan)                 :- con_dir_temporal(t_crea_directorios).
 test(no_deja_archivo_temporal)                    :- con_dir_temporal(t_sin_temporal).
+test(crea_directorios_con_barras_invertidas)      :- con_dir_temporal(t_ruta_con_barras_invertidas).
 
 test(ruta_por_defecto_es_data_estado) :-
     ruta_estado(R),
