@@ -212,8 +212,4 @@ El informe de cobertura de cláusulas está en
   vuelven a su valor por defecto al reiniciar; en Windows hace falta
   `SWI_HOME_DIR` si `swipl` no está en el `PATH`.
 
-## Créditos
 
-**Asignatura:** Programación Declarativa.
-**Autor:** Ramón (Ramonconda).
-**Repositorio:** https://github.com/Ramonconda/Recursos-Humanos

@@ -5,8 +5,7 @@ declarativas empleadas (con fragmentos reales), las decisiones de diseño, la
 trazabilidad de los requerimientos funcionales, los resultados medidos y las
 limitaciones conocidas.
 
-Todo lo que aparece aquí se comprobó sobre el código de la rama
-`fase-10-entrega` el **2026-12-09** con SWI-Prolog 9.2.9, Python 3.11.9 y
+ SWI-Prolog 9.2.9, Python 3.11.9 y
 `janus-swi==1.0.0`. Los nombres de predicado y las cifras se verificaron con
 `grep` y ejecutando el sistema, no copiando el plan.
 
