@@ -100,12 +100,6 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 - [x] 4. **Replanificación** atómica (`registrar_ausencia_y_replanificar/5`): retira solo las asignaciones afectadas (incluido el nocturno de la víspera) y reasigna únicamente esos slots.
 - [x] 5. Contador de violaciones evitadas (D8), con las siete causas y la regla del conflicto único del mismo día.
 
-> **Decisiones y estado (Fase 5):** se adoptan D1–D15 del plan. El planificador es puro
-> (D1), lo ya asignado es fijo (D2), la cobertura es exacta (D3) y las restricciones duras
-> son las de la Fase 4, verificadas con `verificar_plan/2` (D4). Se normaliza cualquier
-> fecha al lunes de su semana (D5) y las salidas son planas y deterministas (D12).
-> `clpfd` se carga solo en `reglas/planificador_clp.pl` (D15).
->
 > **Tiempos medidos** (semana de referencia `date(2026,12,21)`, 42 asignaciones):
 > backtracking ≈ 0,15 s; `clpfd` sin huecos ≈ 2,6 s con el límite por defecto de 30 s.
 > Con `limite_segundos` muy bajo lanza `rrhh_error(planificacion_excedida/1)`; con
@@ -134,24 +128,6 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 >   máximos hacia abajo: nunca relaja restricciones, pero puede ser conservador con
 >   valores fraccionarios. Los pesos de preferencia están limitados a `[-5, 5]`.
 
-> **Auditoría de las Fases 1–5 (correcciones aplicadas):**
-> - **`planificar_semana/3` fallaba** (en lugar de devolver plan parcial y huecos) cuando
->   había preferencias todas positivas o todas negativas y algún slot no podía cubrirse:
->   las cotas de `cota_pref_slot/4` suponían que siempre se asigna a `Faltan` personas y
->   excluían el «no asignar a nadie». Ahora el mínimo suma solo pesos negativos y el
->   máximo solo positivos.
-> - **`verificar_plan/2` daba falsos «plan válido»** cuando el plan chocaba con asignaciones
->   ya existentes de la misma semana (las retiraba temporalmente) y entraba en
->   contradicción con `confirmar_plan/1`. Ahora comprueba contra la base real.
-> - **`planificar_backtracking/2` agotaba la pila** con una cobertura desmesurada: ahora
->   falla limpiamente con una poda previa (`slots_alcanzables/1`).
-> - **Pruebas portables:** los tres tests con `timeout(5)` de `test_jerarquia.pl` no se
->   cargaban en SWI-Prolog 9.0.x (la opción de plunit es posterior); se usa
->   `call_with_time_limit/2`. El ayudante `asignaciones_actuales/1` estaba duplicado en
->   dos archivos de test y pasa a `tests/util.pl`.
-> - Se elimina un BOM de `planificador.pl` (único archivo que lo tenía) y se añade
->   `.gitignore` (`data/` es un artefacto de ejecución).
-> - Cada hallazgo tiene prueba de regresión; sin el parche, 5 de ellas fallan.
 
 ### Fase 6: Evaluación de desempeño
 - [x] 1. Hechos y CRUD de `puntuacion/3` (clave `Empleado-Periodo`) y parámetros configurables `parametro_desempeno/2`, con seed de julio a noviembre de 2026.
@@ -161,20 +137,7 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 - [x] 5. `recomendacion/3`, `recomendaciones/3` y `evaluacion/3` derivados de los mismos predicados base.
 - [x] 6. Cascada en `eliminar_empleado/1`, persistencia de puntuaciones, pruebas de límites y aceptación del seed.
 
-> **Decisiones y estado (Fase 6):** se adoptan D1–D15 del plan. El período es
-> `periodo(Anio, Mes)` (orden estándar cronológico), el valor está en `[0, 100]` y la
-> ventana son las últimas N puntuaciones **registradas** (no meses naturales). Los
-> promedios y pendientes se calculan con racionales (`rationalize/1` + `rdiv`) y solo
-> se convierten a flotante al devolverlos, de modo que los límites 85, 60, ±2 son
-> exactos. Candidato a ascenso exige clase alta, tendencia no decreciente, ventana
-> completa, 12 meses de antigüedad y un cargo de nivel superior; el cargo máximo
-> (hoy `gerente`) nunca asciende. Las recomendaciones son términos planos ordenados
-> por tipo y las de certificaciones son independientes de los datos de desempeño.
-> Los parámetros **no se persisten** (D12) y no se valida el período contra la fecha
-> de ingreso (D13).
->
-> **Pruebas:** `tests/test_desempeno.pl` (83), 8 de `meses_entre/3`, 1 de cascada y
-> 7 de persistencia. La suite completa queda en **514 pruebas** en verde.
+
 >
 > **Limitaciones conocidas (Fase 6):** al cargar un `data/estado.pl` antiguo se
 > reemplaza toda la base persistente y `puntuacion/3` queda vacía (no se recupera el
@@ -192,26 +155,7 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 - [x] 6. `sugerir_asignaciones/2` voraz con carga simulada y `confirmar_sugerencias/2` atómico.
 - [x] 7. Cascadas en `eliminar_empleado/1` y `eliminar_tarea/1`, persistencia de habilidades y asignaciones, pruebas y aceptación del seed.
 
-> **Decisiones y estado (Fase 7):** se adoptan D1–D15 del plan. La fecha de
-> referencia es siempre explícita (D1). El universo de candidatos son los
-> empleados con `habilidad(Emp, HabilidadReq, _)`; quien no tiene la habilidad no
-> es candidato ni aparece como excluido (D2). El puntaje es
-> `(wH·sH + wC·sC + wD·sD)/(wH+wC+wD)·100` con `sH = Nivel/5`,
-> `sC = max(0, 1 − (Carga+Horas)/Capacidad)` y `sD = Promedio/100` (o
-> `desempeno_neutro/100` sin datos). La carga suma solo tareas pendientes o en
-> progreso y no se mezcla con las horas de turno. Horas, niveles y promedios se
-> convierten con `rationalize/1` y se operan como racionales; el ranking usa
-> `sort/4` estable de menos a más significativo (id → carga → nivel → puntaje).
-> Los motivos de exclusión van en orden: `ausente(Tipo)`, luego
-> `certificacion_faltante(Cert)` y `certificacion_vencida(Cert)` por nombre de
-> certificación. Los parámetros **no se persisten** (D6) y el nivel máximo (5)
-> es un catálogo estático (D10). Las sugerencias son voraces, pliegan la carga
-> simulada y no escriben; `confirmar_sugerencias/2` restaura las asignaciones si
-> una falla.
->
-> **Pruebas:** `tests/test_asignacion_tareas.pl` (90), 2 de cascadas, 9 de
-> persistencia y 2 de regresión del borrado de requisitos. La suite completa
-> queda en **617 pruebas** en verde.
+
 >
 > **Limitaciones conocidas (Fase 7):** la carga de tareas no se suma a las horas
 > de turno (limitación anotada en D4); las tareas completadas conservan su
@@ -226,48 +170,8 @@ Sistema que administra empleados, cargos, tareas, puntuaciones de desempeño y t
 - [x] 3. Nómina: `parametro_nomina/2` (jornada, factor de extra y recargo nocturno), `turnos_pagados/3`, `nomina_empleado/3`, `nomina_semana/3` y `nomina_mes/3`.
 - [x] 4. `ausentismo/4`, `cobertura_semana/2`, `violaciones_evitadas_semana/2` e `indicadores_semana/2,3`.
 
-> **Decisiones y estado (Fase 8):** se adoptan D1–D16 del plan. La semana es
-> cualquier fecha normalizada con `inicio_semana/2` y el mes es
-> `periodo(Anio, Mes)` (D1). Las métricas son **solo lectura** (D3): lo único que
-> se escribe son los parámetros de nómina, que **no se persisten**. Los agregados
-> usan `sin_datos` en el campo afectado cuando no hay población (D3).
-> La equidad usa la desviación estándar **poblacional** (divide entre N) sobre
-> todos los empleados del ámbito, **incluidos los que tienen 0 horas** (D4, D5);
-> media, varianza, mínimo y máximo se calculan con `rationalize/1` + `rdiv` y solo
-> se convierten a flotante al devolverlos (D2); la raíz es entera si el radicando
-> es un cuadrado perfecto y flotante en otro caso.
->
-> En nómina (D6–D12) la jornada es **global** (`jornada_semanal`, por defecto 40),
-> no la del cargo, de modo que los auxiliares (máx. 36) nunca generan extras y el
-> gerente (máx. 45) puede generar hasta 5. Las horas extra se deciden **por
-> semana y en orden cronológico**, así que un turno puede quedar partido entre
-> normales y extra (D7); el factor de extra es 1.5 (D9) y el recargo nocturno
-> 0.25 (D8) se aplica a **todas** las horas de un turno nocturno y es **aditivo**
-> con las extras. La nómina mensual recibe el coste de cada turno en el mes de su
-> **fecha de inicio** (D11), sin recalcular las extras al cortar el mes. Las
-> ausencias y las tareas no se pagan (D10, D12). La ausencia usa rango inclusivo
-> y `DiasPosibles` cuenta los pares (empleado, día) con ingreso previo (D13). La
-> cobertura suma `min(Min, Cubiertos)` por celda, de modo que el exceso no
-> compensa huecos (D14), y devuelve el desglose por departamento y las
-> necesidades incompletas. `violaciones_evitadas_semana/2` delega en
-> `violaciones_evitadas/3` con `Plan = []` y añade `total-Total` a las siete
-> causas (D15). El consolidado tiene la forma estable
-> `indicadores(Semana, Horas, Equidad, Nomina, Ausentismo, Cobertura, Violaciones)`
-> (D16).
->
-> **Pruebas:** `tests/test_metricas.pl` (108): parámetros, horas, equidad,
-> nómina de empleado y agregada (semana/mes), ausentismo, cobertura,
-> violaciones evitadas, consolidado, solo lectura y aceptación del seed
-> (planificar la semana 2026-12-21, confirmar y contrastar horas y nómina con un
-> cálculo independiente). La suite completa queda en **725 pruebas** en verde.
-> `indicadores_semana/2` tarda ≈1,3 ms (≈11 000 inferencias) sobre el seed con
-> la semana completa planificada.
->
-> **Desviación documentada:** el ejemplo de equidad del plan (`[36, 44]`, media
-> 40, varianza 16, desviación 4) no es alcanzable con el catálogo actual de
-> turnos de 8 h; las pruebas usan `[32, 40]`, que da la misma varianza y
-> desviación. Es el único cambio respecto a los ejemplos del plan.
->
+
+
 > **Limitaciones conocidas (Fase 8):** la jornada es global y no por cargo
 > (D6); las ausencias no descuentan horas ni nómina; el recargo nocturno se
 > aplica por turno completo (no por horas dentro de la franja nocturna) y las

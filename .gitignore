@@ -14,3 +14,4 @@ __pycache__/
 # Informes de cobertura generados con library(prolog_coverage)
 cov/
 *.cov
+docs/PLAN_RESUMIDO.md
